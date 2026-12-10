@@ -1,50 +1,60 @@
 const GLOSS = {
   "Loop engineer": "The human who designs, triages, and supervises the loop. Owns intent, domain language, issue slicing, acceptance criteria, guardrails, and final judgment.",
-  "Run": "One invocation of git-loopy, spanning many Iterations until the work runs out, the Iteration cap is hit, or Strikes trip.",
-  "Iteration": "One cycle: collect the Pool, a fresh agent works exactly one issue, then commit accounting and a progress check.",
-  "Pool": "The open ready-for-agent issues (with What to build + Acceptance criteria) collected at the start of each Iteration and offered to the agent together.",
-  "Active issue": "The single issue the agent is working in the current Iteration, self-selected from the Pool.",
-  "Working marker": "The agent's up-front declaration, <working issue=N>, that binds the Iteration to its Active issue so time and output are attributed live.",
-  "Strike": "An Iteration with no meaningful progress: no agent commit and no closure. Consecutive Strikes (default 3) abort the Run.",
-  "Checkpoint": "A runner-authored commit that saves leftover uncommitted work at an Iteration boundary. It never closes an issue and never counts as progress.",
-  "Queue": "The per-Run ledger of every issue seen in any Pool, each with a status: queued, active, advanced, closed, no-progress, gone.",
-  "Dashboard": "The live interface: header, Queue, Activity, and Summary on one screen. Selecting a Queue row opens that issue's Log.",
+  "Run": "One invocation of git-loopy, spanning many Iterations until the ready work is done, the Iteration cap is hit, every remaining issue is skipped or blocked, or an account problem stops it.",
+  "Iteration": "One serial cycle: collect the Pool, bind one issue, let a fresh Agent work it, then publish, close, and account for the result.",
+  "Pool": "The open ready-for-agent issues that have What to build and Acceptance criteria. Specs, planning documents, and planning- or review-typed issues are excluded.",
+  "Pickup": "The moment the Orchestrator binds one issue to a unit of work, before the Agent session starts. Priority-labeled issues come first, then oldest first; blocked issues are passed over.",
+  "Active issue": "The single issue bound to the current Iteration at Pickup.",
+  "Working marker": "The Agent's up-front <working issue=N> line. It confirms the issue bound at Pickup; a marker naming a different issue is recorded, not obeyed.",
+  "Task type": "An issue's task-type label: implementation, bugfix, test, docs, chore, planning, or review. Set by a human or inferred, it selects the Agent profile and the routed model.",
+  "Agent profile": "A pinned role definition for one Task type: its Required Skills, Permitted Skills, and access. Five execution profiles, a read-only Reviewer, and the human-driven Planner.",
+  "Planner": "The human-driven profile that git-loopy plan launches in your own Copilot CLI, outside any Run. Its ticket graph is only a proposal until the Loop engineer approves it.",
+  "Strike": "One bad session ending (no progress, timeout, crash, no more tasks, or a content filter) charged to that issue. At the budget (default 3) the issue is skipped for the rest of the Run.",
+  "Checkpoint": "A runner-authored commit that saves leftover uncommitted work at a session boundary. It never closes an issue and never counts as progress.",
+  "Issue clone": "A self-contained clone in which one issue's Agent works, with its own refs and config. It keeps each Agent's edits out of your checkout and out of other Agents' work.",
+  "Sandbox": "GitHub Copilot's local sandbox around an Agent's commands, applied under your effective Copilot policy. If your policy requires it and it is unavailable, the Run refuses to start.",
+  "Lease": "A Run's exclusive, self-expiring claim on one issue, taken at Pickup, so several Runs can share one tracker without working the same issue.",
+  "Queue": "The per-Run ledger of every issue seen in any Pool, each with a status such as queued, active, advanced, or closed.",
+  "Dashboard": "The live interface: header, Queue, Activity, and Summary on one screen. Closing the terminal doesn't stop the Run; you can attach again.",
   "Smart Zone": "The context range where models still reason well, roughly 100k tokens per focused session. Work is sliced so each attempt stays inside it.",
-  "Memento Model": "Every Iteration starts with no memory. State survives only in reviewable artifacts: commits, issues, CONTEXT.md, and ADRs.",
-  "Orchestrator": "The runner's loop logic (Python, Bash, or PowerShell): collects the Pool, runs the agent, backstops closures, Checkpoints, pushes, and counts Strikes.",
+  "Memento Model": "Every Agent starts with a fresh context, harness memory disabled. State survives only in reviewable artifacts: commits, issues, GLOSSARY.md, and ADRs.",
+  "Compounding workflow": "A workflow you keep improving pays off in every later Run, unlike a one-off conversation that ends when the terminal closes.",
+  "Orchestrator": "git-loopy's deterministic runner code. It collects and orders the Pool, binds issues, starts Agents, publishes and closes work, and keeps the accounting.",
   "Tracer bullet": "A thin vertical slice through every layer (data, API, UI, tests) that is demoable on its own.",
   "ready-for-agent": "The triage label a human applies to say 'the agent may work this'. It is the only way into the Pool.",
-  "Wrapper contract": "The language-neutral spec every Orchestrator implements, held in lockstep by a shared conformance suite in CI.",
-  "Lane": "One concurrent execution slot in Parallel mode: its own git worktree, branch, and agent session.",
-  "Integration": "Parallel mode's serialized stage: bring each finished Lane branch into the base branch one at a time, re-run feedback loops, then close the issue.",
+  "priority": "A label a human applies to move a ready issue to the front of the order. It never changes whether an issue is eligible.",
   "parallel-safe": "An extra label a human adds alongside ready-for-agent to assert an issue is independent enough to run concurrently. Never inferred.",
-  "Feedback loops": "The repository's own checks (tests, type checks, lint, build) listed in AGENTS.md and run before every commit.",
-  "Context fill": "Live context-window occupancy for the current Iteration. It resets at every Iteration boundary.",
+  "Wrapper contract": "The language-neutral behavior every Orchestrator implements, held in lockstep by a shared conformance suite in CI.",
+  "Lane": "One concurrent execution slot in Parallel mode: one parallel-safe issue at a time, in its own Issue clone and branch.",
+  "Integration": "Parallel mode's serialized stage: merge one finished Lane contribution into a private stage, re-run the feedback loops there, then publish to base and close the issue.",
+  "Feedback loops": "The repository's own checks (tests, type checks, lint, build) declared in AGENTS.md. They are the gate every change must pass.",
+  "Context fill": "One Agent's live context-window occupancy, shown with Smart Zone cues. It resets when a new session starts.",
   "Spec": "The durable destination issue created by /to-spec: problem, user stories, implementation decisions, testing seams, and exclusions."
 };
 
 const PH = {
-  plan:  { name: "Plan · Human-led",      c: "#4ea1ff" },
-  gate:  { name: "Gate · Human decision", c: "#f59e0b" },
-  exec:  { name: "Execute · Autonomous",  c: "#a78bfa" },
-  judge: { name: "Judge · Human-led",     c: "#34d399" }
+  plan:    { name: "Plan · Human-led",           c: "#4ea1ff" },
+  gate:    { name: "Gate · Human decision",      c: "#f59e0b" },
+  exec:    { name: "Execute · Autonomous",       c: "#a78bfa" },
+  judge:   { name: "Judge · Human-led",          c: "#34d399" },
+  improve: { name: "Improve · Meta-engineering", c: "#2dd4bf" }
 };
 
 const OWN = { h: "🧑‍💻", a: "🤖", o: "⚙️" };
 
 const STEPS = [
 {
-  n: 1, ph: "plan", t: 0.78, title: "Start with the vague idea", sub: "/intake · /grill-with-docs", lab: { dx: 0, dy: -48, a: "middle" },
+  n: 1, ph: "plan", t: 0.80, title: "Start with the vague idea", sub: "/grill-with-docs · /grill-me", lab: { dx: 0, dy: -48, a: "middle" },
   lede: "Turn a messy request into shared understanding before any code is written.",
   owners: [["h", "Loop engineer", "answers & decides"], ["a", "Agent", "interviews"]],
   what: [
-    "<code>/intake</code> bundles scattered notes, threads, and screenshots into one grill-ready brief.",
-    "<code>/grill-with-docs</code> interviews the [[Loop engineer]] one question at a time until no hidden decisions remain, writing settled terms into <code>CONTEXT.md</code>.",
+    "<code>/grill-with-docs</code> interviews the [[Loop engineer]] one question at a time until no hidden decisions remain, writing settled terms into <code>GLOSSARY.md</code> and decisions into ADRs.",
+    "Use <code>/grill-me</code> for a general plan, and <code>/to-questionnaire</code> when the answers live in someone else's head.",
     "Too big for one session? <code>/wayfinder</code> maps the fog into linked investigation tickets first."
   ],
   why: "Agents are fast but literal. Every ambiguity left here becomes a guess later. Grilling makes the decisions explicit while a human is still in the room.",
-  skills: ["/intake", "/grill-me", "/grill-with-docs", "/wayfinder"],
-  io: ["Notes, threads, tickets, screenshots", "Grill-ready brief + settled vocabulary"],
+  skills: ["/grill-with-docs", "/grill-me", "/to-questionnaire", "/wayfinder"],
+  io: ["Notes, threads, tickets, screenshots", "Settled decisions + shared vocabulary"],
   talk: "This is the step most teams skip with AI. Instead of prompting 'build delivery tracking', the agent interviews us like a senior engineer would, and writes the answers down so every future agent uses the same words.",
   ex: `
 <div class="flow">
@@ -65,14 +75,14 @@ const STEPS = [
       <div class="bub ai rise"><small>Agent</small>Who sees it: branch managers only, or HQ too?</div>
       <div class="bub me rise"><small>Loop engineer</small>Both, same view.</div>
     </div>
-    <div class="file rise"><div class="file-h">CONTEXT.md</div><pre><span class="add">+ **Fulfillment status**: derived from an order's deliveries.
+    <div class="file rise"><div class="file-h">GLOSSARY.md</div><pre><span class="add">+ **Fulfillment status**: derived from an order's deliveries.
 +   Pending · In transit · Partially delivered · Delivered
 +   _Avoid_: shipping state, order state</span></pre></div>
   </div>
 </div>`
 },
 {
-  n: 2, ph: "plan", t: 0.95, title: "Buy evidence", sub: "/research · /prototype", lab: { dx: -34, dy: -6, a: "end" },
+  n: 2, ph: "plan", t: 0.96, title: "Buy evidence", sub: "/research · /prototype", lab: { dx: -34, dy: -6, a: "end" },
   lede: "Settle factual and behavioral questions with evidence, not confidence.",
   owners: [["h", "Loop engineer", "decides"], ["a", "Agent", "investigates & sketches"]],
   what: [
@@ -81,7 +91,7 @@ const STEPS = [
     "Findings feed back into the grill. Evidence narrows the decision; it never replaces human judgment."
   ],
   why: "Cheap evidence now prevents expensive rework later. A ten-minute prototype can end a two-hour debate.",
-  skills: ["/research", "/prototype", "/handoff"],
+  skills: ["/research", "/prototype"],
   io: ["Open questions from the grill", "Cited findings + a decision"],
   talk: "Notice the agent didn't guess the schema; it checked the code and cited it. And instead of arguing about UI in a meeting, we looked at two throwaway versions and picked one.",
   ex: `
@@ -101,17 +111,17 @@ const STEPS = [
 </div>`
 },
 {
-  n: 3, ph: "plan", t: 1.12, title: "Record the destination", sub: "/to-spec · CONTEXT.md · ADRs", lab: { dx: 0, dy: 46, a: "middle" },
+  n: 3, ph: "plan", t: 1.13, title: "Record the destination", sub: "/to-spec · GLOSSARY.md · ADRs", lab: { dx: 0, dy: 46, a: "middle" },
   lede: "Write down where we're going in durable, reviewable artifacts.",
   owners: [["h", "Loop engineer", "approves"], ["a", "Agent", "drafts"]],
   what: [
     "<code>/to-spec</code> turns the conversation into a [[Spec]] issue: problem, user stories, implementation decisions, testing seams, and explicit exclusions.",
-    "<code>CONTEXT.md</code> holds the shared vocabulary. ADRs in <code>docs/adr/</code> record consequential decisions and why.",
+    "<code>GLOSSARY.md</code> holds the shared vocabulary. ADRs in <code>docs/adr/</code> record consequential decisions and why.",
     "The spec is the destination that every later Iteration, and the final review, is judged against."
   ],
   why: "Conversations disappear; artifacts don't. Every future agent starts fresh and reads these, so intent survives without anyone re-explaining it.",
   skills: ["/to-spec", "/domain-modeling"],
-  io: ["Shared understanding + evidence", "Spec issue #41, ADR, CONTEXT.md"],
+  io: ["Shared understanding + evidence", "Spec issue #41, ADR, GLOSSARY.md"],
   talk: "This is the contract. When we review the agent's work at the end, we review it against this spec, not against someone's memory of a meeting.",
   ex: `
 <div class="g2">
@@ -131,25 +141,26 @@ const STEPS = [
 deliveries at read time.
 <b>Rejected:</b> a stored status column; it
 drifts from the records it summarizes.</pre></div>
-    <div class="file rise"><div class="file-h">CONTEXT.md</div><pre>Fulfillment status · Delivery · Order line</pre></div>
-    <div class="note rise">The spec is the <b>destination</b>. Tickets (next step) are the <b>route</b>.</div>
+    <div class="file rise"><div class="file-h">GLOSSARY.md</div><pre>Fulfillment status · Delivery · Order line</pre></div>
+    <div class="note rise">The spec is the <b>destination</b>. Tickets (next step) are the <b>route</b>. A spec itself is never worked by the autonomous loop.</div>
   </div>
 </div>`
 },
 {
-  n: 4, ph: "plan", t: 1.33, title: "Create the route", sub: "/to-tickets", lab: { dx: -24, dy: 46, a: "middle" },
+  n: 4, ph: "plan", t: 1.34, title: "Create the route", sub: "git-loopy plan · /to-tickets", lab: { dx: -24, dy: 46, a: "middle" },
   lede: "Slice the spec into small, independently verifiable tickets with explicit dependencies.",
-  owners: [["a", "Agent", "proposes slices"], ["h", "Loop engineer", "approves breakdown"]],
+  owners: [["a", "Planner", "proposes slices"], ["h", "Loop engineer", "approves the graph"]],
   what: [
-    "<code>/to-tickets</code> breaks the spec into [[Tracer bullet]] slices. Each cuts through every layer and is demoable on its own.",
-    "Each ticket fits one fresh context window and states <code>## What to build</code>, <code>## Acceptance criteria</code>, and <code>## Blocked by</code>.",
-    "The human checks granularity and blocking edges before anything is published."
+    "<code>git-loopy plan</code> launches the named [[Planner]] in your own Copilot CLI. It runs <code>/to-tickets</code> to draft [[Tracer bullet]] slices that each cut through every layer.",
+    "Each ticket fits one fresh context window and states <code>## What to build</code>, <code>## Acceptance criteria</code>, and its blockers as native dependencies.",
+    "The graph is a proposal until you approve it. Planning happens outside autonomous Runs, never inside them."
   ],
-  why: "Small slices keep the agent in its [[Smart Zone]] and make every result easy to verify. Blocking edges tell the loop what can run now.",
-  skills: ["/to-tickets"],
-  io: ["Spec #41", "Issues #42 to #45 with blocking edges"],
-  talk: "We never hand the agent 'build the feature'. We hand it four small, testable slices, each of which works end to end on its own.",
+  why: "Small slices keep the agent in its [[Smart Zone]] and make every result easy to verify. Dependencies tell the loop what can run now.",
+  skills: ["git-loopy plan", "/to-tickets"],
+  io: ["Spec #41", "Approved issues #42 to #45 with dependencies"],
+  talk: "We never hand the agent 'build the feature'. We hand it four small, testable slices, each of which works end to end on its own, and a person approves that breakdown first.",
   ex: `
+<div class="terminal rise" style="margin-bottom:12px"><div class="th"><i></i><i></i><i></i><span>your Copilot CLI</span></div><pre><span class="c-dim">$</span> git-loopy plan https://github.com/your-org/octocat-supply/issues/41</pre></div>
 <div class="g2">
   <div class="col">
     <div class="lab rise">Vertical, not horizontal</div>
@@ -180,7 +191,7 @@ drifts from the records it summarizes.</pre></div>
       </g>
     </svg>
     <div class="file rise"><div class="file-h">Issue #42 · Fulfillment status badge on Orders list</div><pre><b>## What to build</b>
-    Branch managers see a fulfillment status badge on every row of the Orders list.
+Branch managers see a fulfillment status badge on every row of the Orders list.
 
 <b>## Acceptance criteria</b>
 - [ ] 2 of 3 lines delivered shows "Partially delivered"
@@ -198,8 +209,8 @@ None, can start immediately</pre></div>
   what: [
     "<code>/triage</code> checks each ticket is actionable: clear <i>What to build</i>, testable acceptance criteria, known blockers.",
     "Approved tickets get [[ready-for-agent]], the only door into the autonomous loop.",
-    "Anything needing a human decision gets <code>needs-info</code> or <code>ready-for-human</code> and stays out.",
-    "Optional: add [[parallel-safe]] to assert a ticket can run alongside others."
+    "Optional human assertions: [[priority]] moves a ticket to the front of the order, [[parallel-safe]] lets it run alongside others, and a <code>task-type:*</code> label picks its [[Agent profile]] (otherwise it's inferred).",
+    "Anything needing a human decision gets <code>needs-info</code> and stays out. Specs, planning documents, and planning- or review-typed issues never run, even if labeled."
   ],
   why: "The label is a delegation decision, not a guess by the tool. You decide exactly which issues the agent works on.",
   skills: ["/triage"],
@@ -208,101 +219,14 @@ None, can start immediately</pre></div>
   ex: `
 <table class="tbl rise">
   <tr><th>Ticket</th><th>What to build</th><th>Acceptance criteria</th><th>Decision</th></tr>
-  <tr class="rise"><td><b>#42</b> Status badge</td><td class="ok">✓</td><td class="ok">✓</td><td><span class="lbl rfa">ready-for-agent</span></td></tr>
+  <tr class="rise"><td><b>#42</b> Status badge</td><td class="ok">✓</td><td class="ok">✓</td><td><span class="lbl rfa">ready-for-agent</span> <span class="lbl spec">task-type:implementation</span></td></tr>
   <tr class="rise"><td><b>#43</b> Delivery timeline</td><td class="ok">✓</td><td class="ok">✓</td><td><span class="lbl rfa">ready-for-agent</span> <span class="c-dim" style="font-size:12px">waits on #42</span></td></tr>
-  <tr class="rise"><td><b>#44</b> Status filter</td><td class="ok">✓</td><td class="ok">✓</td><td><span class="lbl rfa">ready-for-agent</span></td></tr>
+  <tr class="rise"><td><b>#44</b> Status filter</td><td class="ok">✓</td><td class="ok">✓</td><td><span class="lbl rfa">ready-for-agent</span> <span class="c-dim" style="font-size:12px">waits on #42</span></td></tr>
   <tr class="rise"><td><b>#45</b> Late alerts</td><td class="ok">✓</td><td class="no">✗ "late" is undefined</td><td><span class="lbl ni">needs-info</span></td></tr>
 </table>
 <div class="g2" style="margin-top:14px">
-  <div class="card rise"><div class="card-h">🚪 Through the gate</div><p style="margin:0">#42, #43, #44 enter the <span class="gl" data-term="Pool">Pool</span>. The agent will still respect blockers: #43 and #44 wait until #42 is closed.</p></div>
+  <div class="card rise"><div class="card-h">🚪 Through the gate</div><p style="margin:0">#42, #43, #44 enter the <span class="gl" data-term="Pool">Pool</span>. Code still respects blockers: #43 and #44 wait until #42 is closed.</p></div>
   <div class="card rise"><div class="card-h">✋ Held back</div><p style="margin:0">#45 needs a business decision ("how late is late?"). It stays out of the loop until a human answers.</p></div>
 </div>`
-},
-{
-  n: 6, ph: "exec", t: 1.68, title: "Start the Run", sub: "git-loopy 10", lab: { dx: -18, dy: -46, a: "middle" },
-  lede: "Launch git-loopy and step back. It works the Pool one Iteration at a time.",
-  owners: [["h", "Loop engineer", "launches & supervises"], ["o", "Orchestrator", "runs the loop"]],
-  what: [
-    "One command starts a [[Run]]: <code>git-loopy</code> (unlimited) or <code>git-loopy 10</code> (cap at 10 Iterations).",
-    "Config sets the model, reasoning effort, and the [[Strike]] limit (default 3).",
-    "Pick a runner that fits your platform: Python (reference, live Dashboard), Bash, or PowerShell, all on one [[Wrapper contract]].",
-    "Supervise live from the [[Dashboard]], or detach and let it run unattended."
-  ],
-  why: "The human moves from typing code to supervising a system, with every action observable and replayable from JSONL logs.",
-  skills: ["git-loopy CLI", "Copilot SDK", "gh", "git"],
-  io: ["ready-for-agent Pool + guardrails", "A Run with a live Dashboard and replay logs"],
-  talk: "From here the agent works on its own, but it is never a black box. Everything shows up live on the Dashboard and in a replayable log.",
-  ex: `
-<div class="terminal rise"><div class="th"><i></i><i></i><i></i><span>octocat-supply · illustrative output</span></div><pre><span class="c-dim">$</span> <b>git-loopy 10</b>
-<span class="c-v">git-loopy</span> · run <b>7f3a2c</b> · model claude-opus-4.8 · effort max
-guardrails · max strikes <b>3</b> · iteration cap <b>10</b>
-preflight  <span class="c-g">✓</span> gh authenticated  <span class="c-g">✓</span> issue tracker configured  <span class="c-g">✓</span> PROMPT.md
-<span class="c-b">Iteration 1</span> · collecting ready-for-agent Pool…</pre></div>
-<div class="g2" style="margin-top:12px">
-  <div class="card rise"><div class="card-h">🐍 Python · reference</div>Live Textual Dashboard, model picker, cost estimates, optional OpenTelemetry, Parallel mode.</div>
-  <div class="card rise"><div class="card-h">🐚 Bash &nbsp;·&nbsp; 💠 PowerShell</div>Same loop contract with streamed output. Conformance suite in CI keeps every runner in lockstep.</div>
-</div>
-<div class="note rise" style="margin-top:12px">Every Run writes <code>.git-loopy/logs/&lt;run&gt;.jsonl</code> (replayable events) and <code>.git-loopy/runs/&lt;run&gt;.json</code> (per-Iteration rollup).</div>`
-},
-{
-  n: 7, ph: "exec", t: 2.0, title: "Complete one Iteration", sub: "repeats ×N", lab: { dx: 52, dy: -4, a: "start" }, big: true, drill: true,
-  lede: "One fresh agent. One issue. One verified, committed slice.",
-  owners: [["a", "Agent", "does the work"], ["o", "Orchestrator", "keeps the books"]],
-  what: [
-    "<b>Collect the Pool</b>: open [[ready-for-agent]] issues with the required sections.",
-    "<b>Declare the Active issue</b>: pick exactly one and emit a [[Working marker]].",
-    "<b>Recover context</b>: read AGENTS.md, CONTEXT.md, ADRs, the issue, and recent commits.",
-    "<b>Build a vertical slice</b> with <code>/tdd</code>, then run the repo's [[Feedback loops]].",
-    "<b>Commit &amp; close</b> with <code>Closes #N</code>; the Orchestrator Checkpoints leftovers, pushes, and accounts for progress."
-  ],
-  why: "Bounding each attempt to one issue in a fresh context is what keeps autonomous work small, focused, and reviewable.",
-  skills: ["/tdd", "/diagnosing-bugs", "/prototype", "/codebase-design"],
-  io: ["Pool + last 5 commits + PROMPT.md", "One closed issue, pushed commits"],
-  talk: "Each Iteration is like handing one ticket to a brand-new engineer who reads the docs, does the work test-first, runs the checks, and closes the ticket. Then they leave and the next one starts fresh.",
-  ex: `
-<div class="lab rise">Iteration 1 on issue #42</div>
-<div class="mini">
-  <div class="o rise"><b>① Collect</b>Pool: #42 #43 #44</div>
-  <div class="a rise"><b>② Declare</b><span class="c-y">&lt;working issue=42&gt;</span></div>
-  <div class="a rise"><b>③ Recover</b>AGENTS · CONTEXT · ADR-0007</div>
-  <div class="a rise"><b>④ Build</b>/tdd red → green ×2</div>
-  <div class="a rise"><b>⑤ Verify</b>test · lint · build <span class="ok">✓</span></div>
-  <div class="a rise"><b>⑥ Commit</b>Closes #42 · CLOSED</div>
-  <div class="o rise"><b>⑦ Account</b>push · strikes 0/3</div>
-</div>
-<div class="note rise" style="margin-top:12px"><b>Fresh context, every time.</b> Iteration 2 won't remember any of this. It will read the commit and closed issue instead. That's the <span class="gl" data-term="Memento Model">Memento Model</span>.</div>
-<button class="drill rise" data-go="iteration">Drill into the Iteration →</button>`
-},
-{
-  n: 8, ph: "judge", t: 2.62, title: "Repeat, then judge", sub: "review vs. spec", lab: { dx: 34, dy: -38, a: "start" },
-  lede: "Iterations repeat until the work runs out. Then a human judges the result.",
-  owners: [["o", "Orchestrator", "repeats & stops"], ["h", "Loop engineer", "judges"]],
-  what: [
-    "Each new [[Iteration]] re-collects the [[Pool]] with a fresh context. Closed issues and commits carry state forward.",
-    "The Run ends cleanly when the Pool is empty or the cap is hit, or aborts (exit 1) when consecutive [[Strike]]s show it's stuck.",
-    "The [[Loop engineer]] reviews pushed commits against the spec, acceptance criteria, and standards: accept, reopen, or slice a new issue back through the gate."
-  ],
-  why: "Autonomous execution does not outsource accountability. The human stays the judge, and every miss becomes a new, smaller ticket.",
-  skills: ["/code-review", "/to-tickets", "/triage"],
-  io: ["Pushed commits + closed issues", "Accepted value or new sliced issues"],
-  talk: "The loop doesn't end with 'the AI said it's done'. It ends with us checking the result against the spec we wrote at the start. Anything off becomes a new small ticket.",
-  ex: `
-<div class="lab rise">The Run · 6 Iterations</div>
-<div class="itl">
-  <div class="itc closed rise"><small>ITER 1</small><b>#42 closed</b></div>
-  <div class="itc advanced rise"><small>ITER 2</small><b>#43 advanced</b> + Checkpoint</div>
-  <div class="itc closed rise"><small>ITER 3</small><b>#43 closed</b></div>
-  <div class="itc strike rise"><small>ITER 4</small><b>#44 Strike 1/3</b></div>
-  <div class="itc closed rise"><small>ITER 5</small><b>#44 closed</b></div>
-  <div class="itc exit rise"><small>ITER 6</small><b>Pool empty</b> · exit 0</div>
-</div>
-<div class="lab rise" style="margin-top:14px">Loop engineer review against spec #41</div>
-<div class="review">
-  <div class="rise"><span class="ic ok">✓</span><span><b>#42 Status badge</b>: matches acceptance criteria. Accepted.</span></div>
-  <div class="rise"><span class="ic ok">✓</span><span><b>#44 Status filter</b>: accepted.</span></div>
-  <div class="rise"><span class="ic c-o">↺</span><span><b>#43 Timeline</b>: shows UTC, branches expect local time. New slice <b>#46 "Show delivery times in branch timezone"</b> goes back through the gate.</span></div>
-  <div class="rise"><span class="ic c-dim">…</span><span><b>#45 Late alerts</b>: still waiting on the "how late is late?" decision.</span></div>
-</div>
-<button class="drill rise" data-go="run">Watch this Run play out →</button>`
 }
 ];

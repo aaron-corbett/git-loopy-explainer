@@ -3,7 +3,7 @@ $src = Join-Path $PSScriptRoot "src"
 $out = Join-Path $PSScriptRoot "index.html"
 $enc = New-Object System.Text.UTF8Encoding($false)
 $css = [IO.File]::ReadAllText("$src\style.css") + "`n" + [IO.File]::ReadAllText("$src\style2.css")
-$js = (@("data-steps.js", "data-subs.js", "data-sim.js", "app.js") | ForEach-Object { [IO.File]::ReadAllText("$src\$_") }) -join "`n"
+$js = (@("data-steps.js", "data-steps2.js", "data-subs.js", "data-sim.js", "app.js") | ForEach-Object { [IO.File]::ReadAllText("$src\$_") }) -join "`n"
 if (Get-Command node -ErrorAction SilentlyContinue) {
   $tmp = Join-Path ([IO.Path]::GetTempPath()) "git-loopy-explainer-bundle.js"
   [IO.File]::WriteAllText($tmp, $js, $enc)

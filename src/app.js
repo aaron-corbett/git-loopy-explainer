@@ -35,7 +35,7 @@ function buildMap() {
   S("stop", { offset: "0", "stop-color": "#8b5cf6" }, gr); S("stop", { offset: "1", "stop-color": "#c084fc" }, gr);
 
   S("text", { x: 262, y: 206, class: "lobe-t", fill: "#4ea1ff" }, svg, "PLAN");
-  S("text", { x: 262, y: 225, class: "lobe-s" }, svg, "human-led · durable context");
+  S("text", { x: 262, y: 225, class: "lobe-s" }, svg, "human-led · plan, judge, improve");
   S("text", { x: 738, y: 206, class: "lobe-t", fill: "#a78bfa" }, svg, "EXECUTE");
   S("text", { x: 738, y: 225, class: "lobe-s" }, svg, "autonomous · one issue per Iteration");
 
@@ -45,7 +45,7 @@ function buildMap() {
   S("path", { d: left, stroke: "url(#gL)", "stroke-width": 7, fill: "none", "stroke-linecap": "round" }, svg);
   S("path", { d: right, stroke: "url(#gR)", "stroke-width": 7, fill: "none", "stroke-linecap": "round" }, svg);
 
-  [0.7, 0.87, 1.04, 1.22, 1.42, 1.59, 1.84, 2.15, 2.42].forEach(tt => {
+  [0.635, 0.745, 0.88, 1.045, 1.235, 1.43, 1.59, 1.84, 2.15, 2.42].forEach(tt => {
     const t = tt * PI, p = L(t), q = L(t + 0.01);
     const ang = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / PI;
     S("path", { d: "M-4,-5 L4,0 L-4,5", fill: "none", stroke: "#fff", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: .8, transform: `translate(${p[0].toFixed(1)},${p[1].toFixed(1)}) rotate(${ang.toFixed(1)})` }, svg);
@@ -136,7 +136,7 @@ function selectSub(i) {
   document.querySelectorAll("#pipe .ps").forEach((c, k) => c.classList.toggle("sel", k === curSub));
   const s = SUBS[curSub], d = document.getElementById("sub-detail"), col = s.w === "o" ? "#38bdf8" : "#a78bfa";
   d.style.setProperty("--pc", col);
-  d.innerHTML = detailHTML({ num: "7." + (curSub + 1), numStyle: "font-size:15px", phase: s.w === "o" ? "Orchestrator · runner bookkeeping" : "Agent · engineering work", title: s.title, lede: s.lede, pos: `${curSub + 1} / ${SUBS.length}`, what: s.what, why: s.why, ex: s.ex,
+  d.innerHTML = detailHTML({ num: "7." + (curSub + 1), numStyle: "font-size:15px", phase: s.w === "o" ? "Orchestrator · deterministic code" : "Agent · engineering work", title: s.title, lede: s.lede, pos: `${curSub + 1} / ${SUBS.length}`, what: s.what, why: s.why, ex: s.ex,
     prev: curSub > 0 ? ['data-nav="-1"', "Previous: " + SUBS[curSub - 1].title] : ['data-go="loop-7"', "Back to the full loop"],
     next: curSub < SUBS.length - 1 ? ['data-nav="1"', "Next: " + SUBS[curSub + 1].title] : ['data-go="run"', "Next: Watch a Run"] });
   stagger(d);
@@ -159,7 +159,7 @@ function setNarr(h) { document.getElementById("sim-nar").innerHTML = "<span>" + 
 function simReset() {
   clearTimeout(simTimer); simPlaying = false; simI = 0; simPrevIter = 0; tlCount = 0;
   simS = { iter: 0, strikes: 0, commits: 0, closures: 0, checkpoints: 0, ctx: 0, clock: 9 * 3600, active: null, done: false, timeline: [], rows: {} };
-  Object.keys(SIM_ROWS).forEach(k => simS.rows[k] = { t: SIM_ROWS[k], st: "queued", it: 0, time: 0 });
+  Object.keys(SIM_ROWS).forEach(k => simS.rows[k] = { t: SIM_ROWS[k], st: "queued", it: 0, time: 0, sk: 0 });
   document.getElementById("dash-a").innerHTML = `<div class="ln k-tool" style="opacity:1;translate:0 0"><span class="ts">09:00:00</span><span class="tg">ready</span><span class="tx">$ git-loopy 10  (press Play)</span></div>`;
   setNarr("Press <b>Play</b> to watch git-loopy work the OctoCAT Supply Pool, or <b>Step</b> through one event at a time.");
   simRender(); updPlay();
@@ -193,10 +193,10 @@ function simStep() {
 }
 function simRender() {
   const s = simS, ctxCol = s.ctx >= 50 ? "#f87171" : s.ctx >= 40 ? "#fbbf24" : "#34d399";
-  document.getElementById("dash-h").innerHTML = `<span class="br">git-loopy</span><span>run <b>7f3a2c</b></span><span>Iteration <b>${s.iter || "–"}</b> / 10</span><span>Strikes <b style="color:${s.strikes ? "#f87171" : "#34d399"}">${s.strikes}/3</b></span><span class="ctx">Context fill <span class="gauge"><i style="width:${s.ctx}%;background:${ctxCol}"></i><span class="cue" style="left:50%"></span></span><b>${s.ctx}%</b></span>`;
-  document.getElementById("dash-q").innerHTML = `<tr><th>Issue</th><th>Title</th><th>Status</th><th>Iter.</th><th>Active</th></tr>` +
-    Object.keys(s.rows).map(k => { const r = s.rows[k]; return `<tr class="${+k === s.active ? "arow" : ""}"><td>#${k}</td><td>${r.t}</td><td><span class="stt ${r.st}">${r.st}</span></td><td>${r.it || ""}</td><td>${mmss(r.time)}</td></tr>`; }).join("");
-  document.getElementById("dash-s").innerHTML = [["ITERATIONS", s.iter], ["AGENT COMMITS", s.commits], ["CLOSURES", s.closures], ["CHECKPOINTS", s.checkpoints], ["STRIKES", s.strikes + "/3", s.strikes ? "bad" : ""]].map(x => `<div class="${x[2] || ""}"><small>${x[0]}</small><b>${x[1]}</b></div>`).join("");
+  document.getElementById("dash-h").innerHTML = `<span class="br">git-loopy</span><span>run <b>7f3a2c</b></span><span>Iteration <b>${s.iter || "–"}</b> / 10</span><span>Strike budget <b>3</b> per issue</span><span class="ctx">Context fill <span class="gauge"><i style="width:${s.ctx}%;background:${ctxCol}"></i><span class="cue" style="left:50%"></span></span><b>${s.ctx}%</b></span>`;
+  document.getElementById("dash-q").innerHTML = `<tr><th>Issue</th><th>Title</th><th>Status</th><th>Iter.</th><th>Strikes</th><th>Active</th></tr>` +
+    Object.keys(s.rows).map(k => { const r = s.rows[k]; return `<tr class="${+k === s.active ? "arow" : ""}"><td>#${k}</td><td>${r.t}</td><td><span class="stt ${r.st}">${r.st}</span></td><td>${r.it || ""}</td><td style="color:${r.sk ? "#f87171" : "#4b5288"}">${r.sk}/3</td><td>${mmss(r.time)}</td></tr>`; }).join("");
+  document.getElementById("dash-s").innerHTML = [["ITERATIONS", s.iter], ["AGENT COMMITS", s.commits], ["CLOSURES", s.closures], ["CHECKPOINTS", s.checkpoints], ["STRIKES CHARGED", s.strikes, s.strikes ? "bad" : ""]].map(x => `<div class="${x[2] || ""}"><small>${x[0]}</small><b>${x[1]}</b></div>`).join("");
   document.getElementById("sim-tl").innerHTML = s.timeline.length ? s.timeline.map((t, k) => `<div class="itc ${t.cls}${k >= tlCount ? " rise" : ""}"><small>ITER ${t.n}</small><b>${t.txt}</b></div>`).join("") : `<div class="c-dim" style="font-size:13px">Outcomes appear here as each Iteration ends.</div>`;
   tlCount = s.timeline.length;
   document.getElementById("sim-done").classList.toggle("on", s.done);

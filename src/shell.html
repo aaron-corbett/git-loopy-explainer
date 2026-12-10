@@ -33,13 +33,13 @@
 <section id="tab-loop" class="tab active">
   <div class="intro">
     <div>
-      <h1>How git-loopy works</h1>
-      <p>git-loopy turns well-shaped GitHub issues into bounded, observable, autonomous delivery with the GitHub Copilot SDK. <b>Humans plan and judge; agents execute, one issue at a time.</b> Click any step on the loop to drill in.</p>
-      <div class="legend"><span style="--c:#4ea1ff">Plan · human-led</span><span style="--c:#f59e0b">Gate · human decision</span><span style="--c:#a78bfa">Execute · autonomous</span><span style="--c:#34d399">Judge · human-led</span></div>
+      <h1>How git-loopy works <span class="pill violet" style="vertical-align:middle;font-size:12px">current source · 0.11.3</span></h1>
+      <p>git-loopy encodes your engineering workflow and runs it autonomously against your issue tracker, your repository, and your own feedback loops, using the GitHub Copilot SDK. <b>Engineers own intent and judgment, agents do the reasoning, and code owns everything deterministic.</b> Click any step on the loop to drill in.</p>
+      <div class="legend"><span style="--c:#4ea1ff">Plan · human-led</span><span style="--c:#f59e0b">Gate · human decision</span><span style="--c:#a78bfa">Execute · autonomous</span><span style="--c:#34d399">Judge · human-led</span><span style="--c:#2dd4bf">Improve · meta-engineering</span></div>
     </div>
     <div class="scenario"><div class="lbl">Example used throughout</div><b>OctoCAT Supply</b>, a sample React + Express + SQLite ordering app. Branch managers keep asking HQ "where is my order?" We'll take that idea all the way to shipped, reviewed code.</div>
   </div>
-  <div class="map-wrap"><svg id="loopmap" role="img" aria-label="The git-loopy workflow as an infinity loop: planning on the left, execution on the right, the ready-for-agent gate in the middle"></svg></div>
+  <div class="map-wrap"><svg id="loopmap" role="img" aria-label="The git-loopy workflow as an infinity loop: planning, judging, and improving on the left, execution on the right, the ready-for-agent gate in the middle"></svg></div>
   <div id="step-detail" class="detail"></div>
 </section>
 
@@ -47,7 +47,7 @@
   <div class="intro">
     <div>
       <h1>Inside one Iteration</h1>
-      <p>Step 7, up close. Every Iteration is a <b>brand-new agent session</b> that makes one bounded attempt at one issue. The <span style="color:#a5e3ff">Orchestrator</span> handles bookkeeping on either side; the <span style="color:#d4c6ff">agent</span> does the engineering in the middle.</p>
+      <p>Step 7, up close. Every Iteration is one bounded attempt at one issue by a <b>brand-new Agent session</b>. <span style="color:#a5e3ff">Code</span> binds the issue before the Agent starts and publishes the result afterwards; the <span style="color:#d4c6ff">Agent</span> does the engineering in the middle.</p>
     </div>
     <button class="drill" data-go="loop-7" style="margin:0">← Back to the full loop</button>
   </div>
@@ -57,7 +57,7 @@
 
 <section id="tab-run" class="tab">
   <div class="run-top">
-    <div><h1>Watch a Run</h1><p>A simulated git-loopy Dashboard working the OctoCAT Supply Pool (#42 to #44). Watch the Queue, Activity, and Summary update, including a <span class="gl" data-term="Checkpoint">Checkpoint</span> and a <span class="gl" data-term="Strike">Strike</span>.</p></div>
+    <div><h1>Watch a Run</h1><p>A simulated git-loopy Dashboard working the OctoCAT Supply Pool (#42 to #44). Watch code bind each issue, the Agent build it, and code publish and close it, including a <span class="gl" data-term="Checkpoint">Checkpoint</span> and a per-issue <span class="gl" data-term="Strike">Strike</span>.</p></div>
     <div class="ctrls">
       <button id="sim-play" class="primary">▶ Play</button>
       <button id="sim-step" title="Next event (→)">Step ⏭</button>
@@ -81,7 +81,7 @@
           <div><span class="stt active" style="animation:none">active</span> being worked now</div>
           <div><span class="stt advanced">advanced</span> progressed, not closed</div>
           <div><span class="stt closed">closed</span> finished via close keyword</div>
-          <div><span class="stt no-progress">no-progress</span> worked, nothing landed</div>
+          <div><span class="stt no-progress">no-progress</span> worked, nothing landed (Strike)</div>
         </div>
       </div>
       <div id="sim-done" class="done-cta"><button class="drill" data-go="loop-8" style="margin:0;width:100%">Run complete → Step 8: human review</button></div>
@@ -101,9 +101,10 @@
       <tr><th>Outcome</th><th>Exit code</th><th>When</th></tr>
       <tr><td><span class="pill green">Clean · Pool empty</span></td><td><code>0</code></td><td>An Iteration starts and finds no ready-for-agent work.</td></tr>
       <tr><td><span class="pill green">Clean · Iteration cap</span></td><td><code>0</code></td><td>The optional cap (e.g. <code>git-loopy 10</code>) is reached.</td></tr>
-      <tr><td><span class="pill red">Aborted · stuck</span></td><td><code>1</code></td><td>Max consecutive Strikes reached (default 3). A human should investigate.</td></tr>
-      <tr><td><span class="pill red">Aborted · preflight</span></td><td><code>1</code></td><td>A precondition failed before Iteration 1: <code>gh</code> not authenticated, issue tracker not configured, malformed pricing.</td></tr>
-      <tr><td><span class="pill blue">Stop (human)</span></td><td class="c-dim">n/a</td><td>The loop engineer Stops the Run; the current Iteration winds down cleanly.</td></tr>
+      <tr><td><span class="pill red">Ended · all skipped or blocked</span></td><td><code>1</code></td><td>Work remains, but nothing can be bound: every remaining issue has used its Strike budget or waits on an open blocker.</td></tr>
+      <tr><td><span class="pill red">Stopped · account</span></td><td><code>1</code></td><td>Quota, sign-in, or an unrecoverable rate limit stopped the Run. No Strike is charged for it.</td></tr>
+      <tr><td><span class="pill red">Refused · preflight</span></td><td><code>1</code></td><td>A precondition failed before any work: <code>gh</code> not signed in, issue tracker not set up, no routing choice recorded, or a required Copilot Sandbox unavailable.</td></tr>
+      <tr><td><span class="pill blue">Stop (human)</span></td><td class="c-dim">n/a</td><td>The Loop engineer Stops the Run; the current work winds down cleanly.</td></tr>
     </table>
   </div>
 </section>
@@ -111,88 +112,101 @@
 <section id="tab-parallel" class="tab">
   <div class="intro">
     <div>
-      <h1>Parallel mode <span class="pill violet" style="vertical-align:middle;font-size:12px">opt-in · Python runner</span></h1>
-      <p>When tickets are independent, git-loopy can work several at once without letting agents interfere with each other. Each runs in its own isolated <span class="gl" data-term="Lane">Lane</span>; finished work lands on the base branch one at a time through <span class="gl" data-term="Integration">Integration</span>.</p>
+      <h1>Parallel mode <span class="pill violet" style="vertical-align:middle;font-size:12px">Python Runner · current source</span></h1>
+      <p>When issues are labeled <span class="gl" data-term="parallel-safe">parallel-safe</span>, the Python Runner works them at the same time automatically: no flag, no fixed worker count. Each runs in its own <span class="gl" data-term="Issue clone">Issue clone</span>, and finished work lands one at a time through a private <span class="gl" data-term="Integration">Integration</span> stage, so a red result never reaches your base branch.</p>
     </div>
-    <div class="terminal" style="min-width:280px"><div class="th"><i></i><i></i><i></i><span>start</span></div><pre><span class="c-dim">$</span> git-loopy --parallel 3</pre></div>
+    <div class="terminal" style="min-width:330px"><div class="th"><i></i><i></i><i></i><span>optional per-clone setup</span></div><pre><span class="c-dim">$</span> GIT_LOOPY_WORKTREE_SETUP='npm ci' git-loopy</pre></div>
   </div>
   <div class="par">
     <div class="pcol"><div class="dt">POOL</div>
       <div class="tk"><b>#43</b> Delivery timeline<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
       <div class="tk"><b>#44</b> Status filter<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
       <div class="tk"><b>#47</b> Supplier lead-time column<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
-      <div class="tk ser"><b>#48</b> Rename a shared model<div class="lbls"><span class="lbl rfa">ready-for-agent</span></div><div class="cite" style="margin-top:4px">no parallel-safe → runs serially</div></div>
+      <div class="tk ser"><b>#48</b> Rename a shared model<div class="lbls"><span class="lbl rfa">ready-for-agent</span></div><div class="cite" style="margin-top:4px">serial-required → runs between Lane cohorts</div></div>
     </div>
     <div class="arr">➜</div>
-    <div class="pcol"><div class="dt">LANES · EACH HAS ITS OWN GIT WORKTREE, BRANCH &amp; AGENT</div>
-      <div class="lane"><div class="ln-l">LANE 1</div><div><div class="meta"><b>#43</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:5.5s"></i></div></div></div>
-      <div class="lane"><div class="ln-l">LANE 2</div><div><div class="meta"><b>#44</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:7s"></i></div></div></div>
-      <div class="lane"><div class="ln-l">LANE 3</div><div><div class="meta"><b>#47</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:4.5s"></i></div></div></div>
-      <div class="note">Agents don't share a working directory, so one Lane's edits don't land in another Lane's files mid-flight.</div>
+    <div class="pcol"><div class="dt">LANES · REFILLED AS SOON AS WORK HANDS OFF</div>
+      <div class="lane"><div class="ln-l">LANE 1</div><div><div class="meta"><b>#43</b> · own Issue clone · own branch · fresh Agent</div><div class="bar"><i style="--dur:5.5s"></i></div></div></div>
+      <div class="lane"><div class="ln-l">LANE 2</div><div><div class="meta"><b>#44</b> · own Issue clone · own branch · fresh Agent</div><div class="bar"><i style="--dur:7s"></i></div></div></div>
+      <div class="lane"><div class="ln-l">LANE 3</div><div><div class="meta"><b>#47</b> · own Issue clone · own branch · fresh Agent</div><div class="bar"><i style="--dur:4.5s"></i></div></div></div>
+      <div class="note">The host declares the ceiling. The effective Lane limit shrinks quickly under rate limits, AI-credit budget, host load, or Integration backlog, and grows back one Lane at a time.</div>
     </div>
     <div class="arr">➜</div>
     <div class="pcol"><div class="dt">INTEGRATION · ONE AT A TIME</div>
       <div class="integ">
-        <div>① Merge a finished Lane branch into base</div>
-        <div>② Re-run the full feedback loops</div>
-        <div>③ Green → close the issue</div>
-        <div class="fb">⚠ Conflict or red loops → revert (base stays green) → auto-resolution agent, up to 3 attempts</div>
-        <div class="fb">↩ Still failing → falls back to a normal serial Iteration</div>
+        <div>① Backlog holds two: one integrating, one waiting. A third finisher parks.</div>
+        <div>② Merge into a private stage on the latest green base</div>
+        <div>③ Re-run the full feedback loops there</div>
+        <div>④ Green → publish to base, then close the issue</div>
+        <div class="fb">⚠ Conflict or red loops → up to 3 Recovery attempts by a fresh Agent</div>
+        <div class="fb">↩ Still failing → branch kept, issue falls back to a serial Iteration</div>
       </div>
-      <div class="main-br">base branch · stays green ✓</div>
+      <div class="main-br">base branch · only verified results land ✓</div>
     </div>
   </div>
   <div class="facts">
-    <div><b>Humans assert independence</b>Only issues labeled both ready-for-agent and parallel-safe are eligible. The runner never infers it.</div>
-    <div><b>No shared workspace</b>Each Lane works in its own git worktree and branch, isolated from the others.</div>
-    <div><b>Serialized landing</b>Branches land one at a time and are re-verified after each merge, so two individually-green branches don't quietly combine into a broken base.</div>
-    <div><b>Safe fallback</b>If auto-resolution can't land a branch, the issue drops back to the proven serial path, and Strikes still guard against a stuck loop.</div>
-    <div><b>Same issue semantics</b>Slices, blockers, and closure work exactly as in serial mode. Parallelism changes throughput, not behavior.</div>
-    <div><b>Per-Lane environment setup</b>A setup command (auto-detected, e.g. <code>npm ci</code> or <code>uv sync</code>) prepares each fresh worktree so feedback loops can run there.</div>
+    <div><b>Humans assert independence</b>Only issues labeled both ready-for-agent and parallel-safe take a Lane. The runner never infers it.</div>
+    <div><b>No fixed Lane count</b>The Execution host sets the ceiling. If host load can't be observed, the Run starts at three Lanes and won't expand. A signal it can't observe is reported as unknown, never assumed healthy.</div>
+    <div><b>Backpressure, not a pile-up</b>When the Integration backlog is full, new Lanes stop starting. Running Lanes finish normally and nothing is cancelled.</div>
+    <div><b>Red never reaches base</b>Every contribution is merged and verified in a private stage first. The issue closes only after the verified result is published.</div>
+    <div><b>Serial work still gets its turn</b>Unlabeled issues run serially: refill pauses, running Lanes finish, one serial Iteration runs, then Lanes resume. A <code>priority</code> label pulls serial work ahead.</div>
+    <div><b>Local or GitHub Actions</b>Lanes run locally by default, or as GitHub Actions jobs. In Actions, a preflight job runs your feedback loops before any Lane starts.</div>
   </div>
+  <p class="fine">Issue-clone Lanes ship in current source (0.11.3); earlier releases used linked git worktrees. Each issue keeps its own Strike budget across Lane retries.</p>
 </section>
 
 <section id="tab-concepts" class="tab">
-  <div class="intro"><div><h1>Why it works</h1><p>Two mental models explain why git-loopy slices work small and starts every Iteration from a clean slate, plus a clear split of who owns what.</p></div></div>
+  <div class="intro"><div><h1>Why it works</h1><p>Three ideas explain why git-loopy slices work small, starts every attempt from a clean slate, and treats the workflow itself as the thing being built. Plus a clear split of who owns what.</p></div></div>
   <div class="cgrid">
     <div class="cbox">
       <h3>🎯 The Smart Zone</h3>
       <p>Model quality degrades as context grows. A practical budget is about <b>100k tokens per focused session</b>, even when a model advertises more. Keep every slice small enough that the agent can reason about the whole thing.</p>
       <div class="zone"><div class="z1">Smart Zone · sharp reasoning</div><div class="z2">ceiling</div><div class="z3">drift · forgotten details</div></div>
       <div class="zscale"><span>empty</span><span>~half the window</span><span>full window</span></div>
-      <p class="fine">How git-loopy stays inside it: <code>/wayfinder</code> for oversized planning, <code>/to-tickets</code> for small slices, one Active issue per Iteration, and a fresh context every Iteration. The Dashboard shows live Context fill with a Smart Zone cue.</p>
+      <p class="fine">How git-loopy stays inside it: <code>/wayfinder</code> for oversized planning, <code>/to-tickets</code> for small slices, one Active issue per Iteration, and a fresh context every time. The Dashboard shows live Context fill with Smart Zone cues.</p>
     </div>
     <div class="cbox">
       <h3>🧩 The Memento Model</h3>
-      <p>Every Iteration starts with no memory. That's a feature: durable state lives only in reviewable artifacts, never in an opaque, ever-growing conversation.</p>
+      <p>Every Agent starts with a fresh context. Harness memory is disabled and reading other sessions' history is refused. That's a feature: durable state lives only in reviewable artifacts.</p>
       <div class="memento">
         <div class="mbox gone">Iteration 1<br>context discarded</div>
         <div class="mbox gone">Iteration 2<br>context discarded</div>
         <div class="mbox">Iteration 3<br>reads ⬇</div>
-        <div class="mart"><div>📜 Commits</div><div>🎫 Issues &amp; comments</div><div>📖 CONTEXT.md</div><div>🏛 Spec &amp; ADRs</div></div>
+        <div class="mart"><div>📜 Commits</div><div>🎫 Issues &amp; comments</div><div>📖 GLOSSARY.md</div><div>🏛 Spec &amp; ADRs</div></div>
       </div>
       <p class="fine">If something matters to a later Iteration, it must live in one of these. In the Run simulation, Iteration 5 recovered from Iteration 4's issue comment, not from its memory.</p>
     </div>
   </div>
   <div class="cbox" style="margin-top:16px">
-    <h3>👥 Who owns what</h3>
+    <h3>🔁 The compounding workflow</h3>
+    <p style="color:var(--muted)">A conversation with an agent produces one result and then ends, taking what it learned with it. A <b>workflow</b> (issue shape, acceptance criteria, routed model, feedback loops, guardrails, review gate) produces the same quality on demand, tens or hundreds of times, and every improvement to it is paid back by every later Run. That's <b>meta-engineering</b>: engineers move up a level, from editing the application to improving the system that builds it.</p>
+    <div class="g2" style="margin-top:10px">
+      <div class="card"><div class="card-h">⚙️ Deterministic work belongs in code</div>A linter, a test suite, a status change, or choosing the next issue is faster, cheaper, repeatable, and testable in code. Agents are for judgment and flexible knowledge work.</div>
+      <div class="card"><div class="card-h">🎯 More agents is not more leverage</div>A crowd of subagents multiplies token spend and the ways unreviewed output reaches a branch. One bounded Iteration against a real gate beats five speculative ones.</div>
+    </div>
+  </div>
+  <div class="cbox" style="margin-top:16px">
+    <h3>👥 Three actors, one workflow</h3>
+    <p class="fine" style="margin-top:0">Every step is owned by exactly one actor, chosen on purpose.</p>
     <div class="roles">
-      <div class="role h"><h4>🧑‍💻 Loop engineer</h4><ul><li>Intent and domain language</li><li>Slicing and acceptance criteria</li><li>The ready-for-agent gate</li><li>Guardrails and Config</li><li>Final judgment</li></ul></div>
-      <div class="role a"><h4>🤖 Agent (GitHub Copilot)</h4><ul><li>Picks one issue from the Pool</li><li>Recovers context from the repo</li><li>Builds test-first with skills</li><li>Runs the feedback loops</li><li>Commits and closes the issue</li></ul></div>
-      <div class="role o"><h4>⚙️ Orchestrator (git-loopy)</h4><ul><li>Collects and filters the Pool</li><li>Starts a fresh session per Iteration</li><li>Close backstop, Checkpoints, push</li><li>Counts Strikes, enforces exits</li><li>Dashboard, logs, telemetry</li></ul></div>
+      <div class="role h"><h4>🧑‍💻 Engineers</h4><ul><li><b>Own:</b> intent, domain language, issue slicing, acceptance criteria, final judgment</li><li><b>Why:</b> accountable and reliable, but scarce and expensive</li></ul></div>
+      <div class="role a"><h4>🤖 Agents (GitHub Copilot)</h4><ul><li><b>Own:</b> reasoning, implementation, and flexible knowledge work</li><li><b>Why:</b> capable, but probabilistic and token-hungry, so they need guardrails</li></ul></div>
+      <div class="role o"><h4>⚙️ Code (the git-loopy Orchestrator)</h4><ul><li><b>Owns:</b> routing, ordering, state changes, validation, gates, publishing, accounting</li><li><b>Why:</b> fast, repeatable, testable, and free of model cost</li></ul></div>
     </div>
   </div>
   <div class="cbox" style="margin-top:16px">
     <h3>From vibes to value</h3>
     <table class="vs">
       <tr><th></th><th>Prompt-to-code</th><th>Loop engineering with git-loopy</th></tr>
-      <tr><td>Intent</td><td>Lives in one chat; lost when it ends</td><td>Spec, CONTEXT.md, and ADRs in the repo</td></tr>
+      <tr><td>Intent</td><td>Lives in one chat; lost when it ends</td><td>Spec, GLOSSARY.md, and ADRs in the repo</td></tr>
       <tr><td>Scope</td><td>"Build the feature" in one giant context</td><td>Small tracer-bullet tickets, one per Iteration</td></tr>
-      <tr><td>Control</td><td>The agent decides what to touch</td><td>A human ready-for-agent gate</td></tr>
+      <tr><td>Control</td><td>The agent decides what to touch</td><td>A human ready-for-agent gate; code binds each issue</td></tr>
       <tr><td>Quality</td><td>"Looks right to me"</td><td>TDD plus your feedback loops before every commit</td></tr>
-      <tr><td>Stuck agent</td><td>Spins silently</td><td>Strikes abort the Run for a human</td></tr>
-      <tr><td>Visibility</td><td>Terminal scrollback</td><td>Live Dashboard, JSONL replay, OpenTelemetry</td></tr>
-      <tr><td>Accountability</td><td>Unclear</td><td>A human reviews against the spec</td></tr>
+      <tr><td>Shipping</td><td>The agent pushes its own work</td><td>Code publishes, then closes only after it lands</td></tr>
+      <tr><td>Stuck work</td><td>Spins silently</td><td>Per-issue Strikes skip it; the rest keeps moving</td></tr>
+      <tr><td>Safety</td><td>Whatever the machine allows</td><td>Copilot Sandbox, Issue clones, scoped Agent profiles</td></tr>
+      <tr><td>Visibility</td><td>Terminal scrollback</td><td>Live Dashboard, event log, OpenTelemetry</td></tr>
+      <tr><td>Learning</td><td>Ends with the session</td><td>Improvements compound across every later Run</td></tr>
     </table>
   </div>
   <div class="cbox" style="margin-top:16px">
@@ -205,6 +219,7 @@
 
 <footer class="site-foot">
   <div><b>git-loopy</b> is an open-source project (MIT license) built on the GitHub Copilot SDK. It is not an officially supported GitHub product. Source, docs, and setup: <a href="https://github.com/bradcstevens/git-loopy" target="_blank" rel="noopener">github.com/bradcstevens/git-loopy</a>.</div>
+  <div>Reflects git-loopy's current source (0.11.3) as of December 2026. The latest stable release is v0.11.2; the named Planner, Agent profiles, Issue-clone Lanes, and Copilot Sandbox support need an Edge install until 0.11.3 is published.</div>
   <div>Its skill-driven workflow was inspired by Matt Pocock's work on agent skills. The OctoCAT Supply scenario, issue numbers, commits, and the Run simulation are illustrative examples.</div>
 </footer>
 
