@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>git-loopy · How loop engineering works</title>
+<meta name="description" content="An interactive walkthrough of git-loopy: how humans plan and judge while GitHub Copilot agents execute well-shaped issues in bounded, observable loops.">
+<meta property="og:title" content="git-loopy · How loop engineering works">
+<meta property="og:description" content="PRDs in. Issues out. Loops run. An interactive walkthrough of autonomous delivery with the GitHub Copilot SDK.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aaron-corbett.github.io/git-loopy-explainer/">
+<meta name="theme-color" content="#070916">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070916'/%3E%3Cpath d='M32 32c-6-8-10-12-16-12a12 12 0 0 0 0 24c6 0 10-4 16-12s10-12 16-12a12 12 0 0 1 0 24c-6 0-10-4-16-12z' fill='none' stroke='%23a78bfa' stroke-width='6'/%3E%3C/svg%3E">
+<style>
+/*CSS*/
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">git-<b>loopy</b></span><span class="tagline"><span class="t1">PRDs in.</span> <span class="t2">Issues out.</span> <span class="t3">Loops run.</span></span></div>
+  <nav class="tabs" aria-label="Views">
+    <button data-tab="loop" class="active"><span class="k">1</span>The loop</button>
+    <button data-tab="iteration"><span class="k">2</span>Inside an Iteration</button>
+    <button data-tab="run"><span class="k">3</span>Watch a Run</button>
+    <button data-tab="guardrails"><span class="k">4</span>Guardrails</button>
+    <button data-tab="parallel"><span class="k">5</span>Parallel mode</button>
+    <button data-tab="concepts"><span class="k">6</span>Why it works</button>
+  </nav>
+  <div class="tools"><a href="https://github.com/bradcstevens/git-loopy" target="_blank" rel="noopener">View on GitHub ↗</a><button id="fs" title="Full screen (F)">⛶ Full screen</button></div>
+</header>
+
+<main>
+<section id="tab-loop" class="tab active">
+  <div class="intro">
+    <div>
+      <h1>How git-loopy works</h1>
+      <p>git-loopy turns well-shaped GitHub issues into bounded, observable, autonomous delivery with the GitHub Copilot SDK. <b>Humans plan and judge; agents execute, one issue at a time.</b> Click any step on the loop to drill in.</p>
+      <div class="legend"><span style="--c:#4ea1ff">Plan · human-led</span><span style="--c:#f59e0b">Gate · human decision</span><span style="--c:#a78bfa">Execute · autonomous</span><span style="--c:#34d399">Judge · human-led</span></div>
+    </div>
+    <div class="scenario"><div class="lbl">Example used throughout</div><b>OctoCAT Supply</b>, a sample React + Express + SQLite ordering app. Branch managers keep asking HQ "where is my order?" We'll take that idea all the way to shipped, reviewed code.</div>
+  </div>
+  <div class="map-wrap"><svg id="loopmap" role="img" aria-label="The git-loopy workflow as an infinity loop: planning on the left, execution on the right, the ready-for-agent gate in the middle"></svg></div>
+  <div id="step-detail" class="detail"></div>
+</section>
+
+<section id="tab-iteration" class="tab">
+  <div class="intro">
+    <div>
+      <h1>Inside one Iteration</h1>
+      <p>Step 7, up close. Every Iteration is a <b>brand-new agent session</b> that makes one bounded attempt at one issue. The <span style="color:#a5e3ff">Orchestrator</span> handles bookkeeping on either side; the <span style="color:#d4c6ff">agent</span> does the engineering in the middle.</p>
+    </div>
+    <button class="drill" data-go="loop-7" style="margin:0">← Back to the full loop</button>
+  </div>
+  <div id="pipe" class="pipe"></div>
+  <div id="sub-detail" class="detail"></div>
+</section>
+
+<section id="tab-run" class="tab">
+  <div class="run-top">
+    <div><h1>Watch a Run</h1><p>A simulated git-loopy Dashboard working the OctoCAT Supply Pool (#42 to #44). Watch the Queue, Activity, and Summary update, including a <span class="gl" data-term="Checkpoint">Checkpoint</span> and a <span class="gl" data-term="Strike">Strike</span>.</p></div>
+    <div class="ctrls">
+      <button id="sim-play" class="primary">▶ Play</button>
+      <button id="sim-step" title="Next event (→)">Step ⏭</button>
+      <button id="sim-reset" title="Restart (R)">↺ Restart</button>
+      <div class="speed"><span>Speed</span><button data-sp="1" class="on">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button></div>
+    </div>
+  </div>
+  <div id="sim-nar" class="narr"></div>
+  <div class="run-grid">
+    <div class="dash">
+      <div class="dash-h" id="dash-h"></div>
+      <div class="dsec"><div class="dt">QUEUE</div><table class="q" id="dash-q"></table></div>
+      <div class="dsec"><div class="dt">ACTIVITY</div><div id="dash-a" class="act"></div></div>
+      <div class="dsec"><div class="dt">SUMMARY</div><div id="dash-s" class="sum"></div></div>
+    </div>
+    <div class="side">
+      <div class="card"><div class="dt">ITERATIONS</div><div id="sim-tl" class="itl"></div></div>
+      <div class="card"><div class="dt">QUEUE STATUSES</div>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+          <div><span class="stt queued">queued</span> seen, not yet worked</div>
+          <div><span class="stt active" style="animation:none">active</span> being worked now</div>
+          <div><span class="stt advanced">advanced</span> progressed, not closed</div>
+          <div><span class="stt closed">closed</span> finished via close keyword</div>
+          <div><span class="stt no-progress">no-progress</span> worked, nothing landed</div>
+        </div>
+      </div>
+      <div id="sim-done" class="done-cta"><button class="drill" data-go="loop-8" style="margin:0;width:100%">Run complete → Step 8: human review</button></div>
+    </div>
+  </div>
+  <p class="fine">Illustrative simulation modeled on the Python runner's live Dashboard (Queue, Activity, Summary). Issue numbers, commits, and timings are examples. Keys: <b>Space</b> play/pause · <b>→</b> step · <b>R</b> restart.</p>
+</section>
+
+<section id="tab-guardrails" class="tab">
+  <div class="intro">
+    <div><h1>Guardrails</h1><p>Autonomy with boundaries. These controls are what make it safe to let an agent work unattended. Click any card for details.</p></div>
+  </div>
+  <div id="gr-grid" class="gr-grid"></div>
+  <div class="cbox exit-t">
+    <h3>How a Run ends</h3>
+    <table class="tbl">
+      <tr><th>Outcome</th><th>Exit code</th><th>When</th></tr>
+      <tr><td><span class="pill green">Clean · Pool empty</span></td><td><code>0</code></td><td>An Iteration starts and finds no ready-for-agent work.</td></tr>
+      <tr><td><span class="pill green">Clean · Iteration cap</span></td><td><code>0</code></td><td>The optional cap (e.g. <code>git-loopy 10</code>) is reached.</td></tr>
+      <tr><td><span class="pill red">Aborted · stuck</span></td><td><code>1</code></td><td>Max consecutive Strikes reached (default 3). A human should investigate.</td></tr>
+      <tr><td><span class="pill red">Aborted · preflight</span></td><td><code>1</code></td><td>A precondition failed before Iteration 1: <code>gh</code> not authenticated, issue tracker not configured, malformed pricing.</td></tr>
+      <tr><td><span class="pill blue">Stop (human)</span></td><td class="c-dim">n/a</td><td>The loop engineer Stops the Run; the current Iteration winds down cleanly.</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="tab-parallel" class="tab">
+  <div class="intro">
+    <div>
+      <h1>Parallel mode <span class="pill violet" style="vertical-align:middle;font-size:12px">opt-in · Python runner</span></h1>
+      <p>When tickets are independent, git-loopy can work several at once without letting agents interfere with each other. Each runs in its own isolated <span class="gl" data-term="Lane">Lane</span>; finished work lands on the base branch one at a time through <span class="gl" data-term="Integration">Integration</span>.</p>
+    </div>
+    <div class="terminal" style="min-width:280px"><div class="th"><i></i><i></i><i></i><span>start</span></div><pre><span class="c-dim">$</span> git-loopy --parallel 3</pre></div>
+  </div>
+  <div class="par">
+    <div class="pcol"><div class="dt">POOL</div>
+      <div class="tk"><b>#43</b> Delivery timeline<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
+      <div class="tk"><b>#44</b> Status filter<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
+      <div class="tk"><b>#47</b> Supplier lead-time column<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
+      <div class="tk ser"><b>#48</b> Rename a shared model<div class="lbls"><span class="lbl rfa">ready-for-agent</span></div><div class="cite" style="margin-top:4px">no parallel-safe → runs serially</div></div>
+    </div>
+    <div class="arr">➜</div>
+    <div class="pcol"><div class="dt">LANES · EACH HAS ITS OWN GIT WORKTREE, BRANCH &amp; AGENT</div>
+      <div class="lane"><div class="ln-l">LANE 1</div><div><div class="meta"><b>#43</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:5.5s"></i></div></div></div>
+      <div class="lane"><div class="ln-l">LANE 2</div><div><div class="meta"><b>#44</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:7s"></i></div></div></div>
+      <div class="lane"><div class="ln-l">LANE 3</div><div><div class="meta"><b>#47</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:4.5s"></i></div></div></div>
+      <div class="note">Agents don't share a working directory, so one Lane's edits don't land in another Lane's files mid-flight.</div>
+    </div>
+    <div class="arr">➜</div>
+    <div class="pcol"><div class="dt">INTEGRATION · ONE AT A TIME</div>
+      <div class="integ">
+        <div>① Merge a finished Lane branch into base</div>
+        <div>② Re-run the full feedback loops</div>
+        <div>③ Green → close the issue</div>
+        <div class="fb">⚠ Conflict or red loops → revert (base stays green) → auto-resolution agent, up to 3 attempts</div>
+        <div class="fb">↩ Still failing → falls back to a normal serial Iteration</div>
+      </div>
+      <div class="main-br">base branch · stays green ✓</div>
+    </div>
+  </div>
+  <div class="facts">
+    <div><b>Humans assert independence</b>Only issues labeled both ready-for-agent and parallel-safe are eligible. The runner never infers it.</div>
+    <div><b>No shared workspace</b>Each Lane works in its own git worktree and branch, isolated from the others.</div>
+    <div><b>Serialized landing</b>Branches land one at a time and are re-verified after each merge, so two individually-green branches don't quietly combine into a broken base.</div>
+    <div><b>Safe fallback</b>If auto-resolution can't land a branch, the issue drops back to the proven serial path, and Strikes still guard against a stuck loop.</div>
+    <div><b>Same issue semantics</b>Slices, blockers, and closure work exactly as in serial mode. Parallelism changes throughput, not behavior.</div>
+    <div><b>Per-Lane environment setup</b>A setup command (auto-detected, e.g. <code>npm ci</code> or <code>uv sync</code>) prepares each fresh worktree so feedback loops can run there.</div>
+  </div>
+</section>
+
+<section id="tab-concepts" class="tab">
+  <div class="intro"><div><h1>Why it works</h1><p>Two mental models explain why git-loopy slices work small and starts every Iteration from a clean slate, plus a clear split of who owns what.</p></div></div>
+  <div class="cgrid">
+    <div class="cbox">
+      <h3>🎯 The Smart Zone</h3>
+      <p>Model quality degrades as context grows. A practical budget is about <b>100k tokens per focused session</b>, even when a model advertises more. Keep every slice small enough that the agent can reason about the whole thing.</p>
+      <div class="zone"><div class="z1">Smart Zone · sharp reasoning</div><div class="z2">ceiling</div><div class="z3">drift · forgotten details</div></div>
+      <div class="zscale"><span>empty</span><span>~half the window</span><span>full window</span></div>
+      <p class="fine">How git-loopy stays inside it: <code>/wayfinder</code> for oversized planning, <code>/to-tickets</code> for small slices, one Active issue per Iteration, and a fresh context every Iteration. The Dashboard shows live Context fill with a Smart Zone cue.</p>
+    </div>
+    <div class="cbox">
+      <h3>🧩 The Memento Model</h3>
+      <p>Every Iteration starts with no memory. That's a feature: durable state lives only in reviewable artifacts, never in an opaque, ever-growing conversation.</p>
+      <div class="memento">
+        <div class="mbox gone">Iteration 1<br>context discarded</div>
+        <div class="mbox gone">Iteration 2<br>context discarded</div>
+        <div class="mbox">Iteration 3<br>reads ⬇</div>
+        <div class="mart"><div>📜 Commits</div><div>🎫 Issues &amp; comments</div><div>📖 CONTEXT.md</div><div>🏛 Spec &amp; ADRs</div></div>
+      </div>
+      <p class="fine">If something matters to a later Iteration, it must live in one of these. In the Run simulation, Iteration 5 recovered from Iteration 4's issue comment, not from its memory.</p>
+    </div>
+  </div>
+  <div class="cbox" style="margin-top:16px">
+    <h3>👥 Who owns what</h3>
+    <div class="roles">
+      <div class="role h"><h4>🧑‍💻 Loop engineer</h4><ul><li>Intent and domain language</li><li>Slicing and acceptance criteria</li><li>The ready-for-agent gate</li><li>Guardrails and Config</li><li>Final judgment</li></ul></div>
+      <div class="role a"><h4>🤖 Agent (GitHub Copilot)</h4><ul><li>Picks one issue from the Pool</li><li>Recovers context from the repo</li><li>Builds test-first with skills</li><li>Runs the feedback loops</li><li>Commits and closes the issue</li></ul></div>
+      <div class="role o"><h4>⚙️ Orchestrator (git-loopy)</h4><ul><li>Collects and filters the Pool</li><li>Starts a fresh session per Iteration</li><li>Close backstop, Checkpoints, push</li><li>Counts Strikes, enforces exits</li><li>Dashboard, logs, telemetry</li></ul></div>
+    </div>
+  </div>
+  <div class="cbox" style="margin-top:16px">
+    <h3>From vibes to value</h3>
+    <table class="vs">
+      <tr><th></th><th>Prompt-to-code</th><th>Loop engineering with git-loopy</th></tr>
+      <tr><td>Intent</td><td>Lives in one chat; lost when it ends</td><td>Spec, CONTEXT.md, and ADRs in the repo</td></tr>
+      <tr><td>Scope</td><td>"Build the feature" in one giant context</td><td>Small tracer-bullet tickets, one per Iteration</td></tr>
+      <tr><td>Control</td><td>The agent decides what to touch</td><td>A human ready-for-agent gate</td></tr>
+      <tr><td>Quality</td><td>"Looks right to me"</td><td>TDD plus your feedback loops before every commit</td></tr>
+      <tr><td>Stuck agent</td><td>Spins silently</td><td>Strikes abort the Run for a human</td></tr>
+      <tr><td>Visibility</td><td>Terminal scrollback</td><td>Live Dashboard, JSONL replay, OpenTelemetry</td></tr>
+      <tr><td>Accountability</td><td>Unclear</td><td>A human reviews against the spec</td></tr>
+    </table>
+  </div>
+  <div class="cbox" style="margin-top:16px">
+    <h3>📚 Glossary</h3>
+    <p class="fine" style="margin-top:0">Terms with a dotted underline anywhere on this page show these definitions on hover or tap.</p>
+    <div id="gloss" class="gloss"></div>
+  </div>
+</section>
+</main>
+
+<footer class="site-foot">
+  <div><b>git-loopy</b> is an open-source project (MIT license) built on the GitHub Copilot SDK. It is not an officially supported GitHub product. Source, docs, and setup: <a href="https://github.com/bradcstevens/git-loopy" target="_blank" rel="noopener">github.com/bradcstevens/git-loopy</a>.</div>
+  <div>Its skill-driven workflow was inspired by Matt Pocock's work on agent skills. The OctoCAT Supply scenario, issue numbers, commits, and the Run simulation are illustrative examples.</div>
+</footer>
+
+<div class="hint" id="hint"></div>
+<div id="tip" class="tip"></div>
+<script>
+/*JS*/
+</script>
+</body>
+</html>

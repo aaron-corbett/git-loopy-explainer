@@ -1,0 +1,1474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>git-loopy · How loop engineering works</title>
+<meta name="description" content="An interactive walkthrough of git-loopy: how humans plan and judge while GitHub Copilot agents execute well-shaped issues in bounded, observable loops.">
+<meta property="og:title" content="git-loopy · How loop engineering works">
+<meta property="og:description" content="PRDs in. Issues out. Loops run. An interactive walkthrough of autonomous delivery with the GitHub Copilot SDK.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://aaron-corbett.github.io/git-loopy-explainer/">
+<meta name="theme-color" content="#070916">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070916'/%3E%3Cpath d='M32 32c-6-8-10-12-16-12a12 12 0 0 0 0 24c6 0 10-4 16-12s10-12 16-12a12 12 0 0 1 0 24c-6 0-10-4-16-12z' fill='none' stroke='%23a78bfa' stroke-width='6'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#070916;--panel:#10153a;--panel2:#151b46;--line:#262e63;--text:#e9ebfb;--muted:#a0a8d0;--dim:#6b7299;--blue:#4ea1ff;--purple:#8b5cf6;--violet:#a78bfa;--orange:#f59e0b;--green:#34d399;--red:#f87171;--yellow:#fbbf24;--mono:ui-monospace,"Cascadia Code",Consolas,Menlo,monospace}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:radial-gradient(1100px 520px at 75% -8%,#1d1656 0%,transparent 60%),radial-gradient(900px 480px at 0% 0%,#0c2350 0%,transparent 55%),var(--bg);background-attachment:fixed;color:var(--text);font:15px/1.5 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;min-height:100vh}
+code{font-family:var(--mono);font-size:.86em;background:rgba(139,92,246,.16);border:1px solid rgba(139,92,246,.28);padding:1px 5px;border-radius:5px;color:#d9ccff;white-space:nowrap}
+h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+h2{font-size:22px;margin:2px 0 4px}
+h4{font-size:11.5px;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);margin:18px 0 8px}
+h4:first-child{margin-top:0}
+p{margin:0 0 10px}
+ul{margin:0;padding-left:18px}
+li{margin:0 0 7px}
+button{font:inherit;color:inherit;cursor:pointer}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:22px;padding:12px 26px;background:rgba(7,9,22,.82);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.brand{display:flex;flex-direction:column;line-height:1.1;min-width:190px}
+.logo{font-weight:800;font-size:26px;letter-spacing:-.8px}
+.logo b{background:linear-gradient(90deg,#8b5cf6,#a78bfa 60%,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+.tagline{font-size:12px;color:var(--muted);margin-top:3px}
+.tagline .t1{color:var(--blue);font-weight:600}.tagline .t2{color:var(--orange);font-weight:600}.tagline .t3{color:var(--violet);font-weight:600}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;flex:1}
+.tabs button{background:transparent;border:1px solid transparent;border-radius:999px;padding:7px 14px;color:var(--muted);font-size:14px}
+.tabs button:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.tabs button.active{color:#fff;background:linear-gradient(90deg,rgba(139,92,246,.35),rgba(78,161,255,.22));border-color:rgba(167,139,250,.45)}
+.tabs button .k{display:inline-block;font-size:11px;color:var(--dim);margin-right:6px}
+.tools button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:13px}
+main{max-width:1320px;margin:0 auto;padding:22px 26px 70px}
+.tab{display:none}.tab.active{display:block;animation:fade .35s ease}
+@keyframes fade{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:14px}
+.intro p{color:var(--muted);max-width:760px}
+.scenario{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 14px;font-size:13px;max-width:430px}
+.scenario b{color:#fff}.scenario .lbl{font-size:10.5px;letter-spacing:1.3px;color:var(--orange);font-weight:700;text-transform:uppercase}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;background:var(--c);vertical-align:-1px}
+.map-wrap{background:linear-gradient(180deg,rgba(16,21,58,.55),rgba(9,12,32,.55));border:1px solid var(--line);border-radius:20px;padding:6px 6px 0}
+#loopmap{width:100%;height:auto;display:block}
+.st{cursor:pointer}
+.st .node{fill:#0c1131;stroke-width:3;transition:fill .2s}
+.st:hover .node{fill:#1a2160}
+.st .num{fill:#fff;font-weight:800;font-size:16px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.st .halo{opacity:0;transition:opacity .25s}
+.st.sel .halo{opacity:1;animation:pulse 1.8s ease-in-out infinite}
+.st.sel .node{fill:#1c2266}
+@keyframes pulse{50%{opacity:.35}}
+.st-t{font-weight:700;font-size:14.5px;fill:#fff}
+.st-s{font-size:12px;fill:var(--muted);font-family:var(--mono)}
+.st.sel .st-t{text-decoration:underline;text-underline-offset:4px}
+.lobe-t{font-size:12px;letter-spacing:3px;font-weight:800;text-anchor:middle}
+.lobe-s{font-size:11.5px;fill:var(--dim);text-anchor:middle}
+.detail{margin-top:18px;background:var(--panel);border:1px solid var(--line);border-radius:20px;overflow:hidden;--pc:var(--blue)}
+.d-head{display:flex;gap:16px;align-items:flex-start;padding:18px 22px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,color-mix(in srgb,var(--pc) 20%,transparent),transparent 65%)}
+.d-num{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:20px;border:3px solid var(--pc);background:#0c1131}
+.d-num.diamond{border-radius:8px;rotate:45deg}.d-num.diamond span{rotate:-45deg}
+.d-phase{font-size:11px;letter-spacing:1.6px;font-weight:800;color:var(--pc);text-transform:uppercase}
+.d-lede{color:var(--muted);margin:0;font-size:15.5px}
+.d-titles{flex:1}
+.d-nav{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px;white-space:nowrap}
+.d-nav button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;width:36px;height:34px;font-size:16px}
+.d-nav button:hover{border-color:var(--pc)}
+.d-body{display:grid;grid-template-columns:minmax(300px,.85fr) 1.35fr}
+.d-left{padding:18px 22px;border-right:1px solid var(--line)}
+.d-right{padding:18px 22px;background:rgba(4,6,18,.35);min-width:0}
+.why{border-left:3px solid var(--pc);padding:8px 12px;background:rgba(255,255,255,.03);border-radius:0 10px 10px 0;font-size:14px}
+.owners{display:flex;gap:8px;flex-wrap:wrap}
+.own{font-size:12.5px;border-radius:999px;padding:3px 10px 3px 8px;border:1px solid var(--line);background:#0c1131}
+.own i{font-style:normal;margin-right:4px}.own small{color:var(--muted)}
+.own.h{border-color:rgba(78,161,255,.5)}.own.a{border-color:rgba(167,139,250,.55)}.own.o{border-color:rgba(56,189,248,.5)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-family:var(--mono);font-size:12px;padding:3px 9px;border-radius:8px;background:rgba(78,161,255,.12);border:1px solid rgba(78,161,255,.35);color:#cfe4ff}
+.chip.p{background:rgba(139,92,246,.14);border-color:rgba(139,92,246,.4);color:#e2d8ff}
+.io{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;font-size:13px}
+.io .box{background:#0b102d;border:1px solid var(--line);border-radius:10px;padding:7px 10px}
+.io .box small{display:block;font-size:10px;letter-spacing:1.2px;color:var(--dim);text-transform:uppercase}
+.io .arr{color:var(--pc);font-size:20px}
+details.talk{margin-top:16px;background:rgba(245,158,11,.07);border:1px solid rgba(245,158,11,.3);border-radius:12px;padding:8px 12px;font-size:14px}
+details.talk summary{cursor:pointer;color:var(--orange);font-weight:700;font-size:12.5px;letter-spacing:.5px}
+details.talk p{margin:8px 0 2px;font-style:italic;color:#f5e4c4}
+.ex-h{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:var(--orange);font-weight:800;margin-bottom:12px}
+.ex-h span{color:var(--muted);font-weight:600;letter-spacing:.3px;text-transform:none;font-size:12.5px}
+.rise{opacity:0;translate:0 8px;animation:rise .45s ease forwards;animation-delay:var(--d,0ms)}
+@keyframes rise{to{opacity:1;translate:0 0}}
+.gl{border-bottom:1px dotted var(--violet);cursor:help}
+.tip{position:fixed;z-index:50;max-width:330px;background:#1a1f52;border:1px solid #4b3fb0;border-radius:12px;padding:10px 12px;font-size:13px;box-shadow:0 12px 30px rgba(0,0,0,.5);pointer-events:none;opacity:0;transition:opacity .12s}
+.tip b{display:block;color:var(--violet);margin-bottom:3px}
+.tip.on{opacity:1}
+.hint{animation:hintfade .8s ease 12s forwards;position:fixed;bottom:12px;left:50%;translate:-50% 0;font-size:12px;color:var(--dim);background:rgba(7,9,22,.85);border:1px solid var(--line);border-radius:999px;padding:5px 14px;z-index:10}
+.hint kbd{font-family:var(--mono);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 5px;color:var(--text)}
+.flow{display:flex;gap:12px;align-items:stretch}
+.flow>.arrow{align-self:center;color:var(--orange);font-size:22px}
+.col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.grow{flex:1}
+.lab{font-size:10.5px;letter-spacing:1.3px;text-transform:uppercase;color:var(--dim);font-weight:700;margin-bottom:2px}
+.sticky{background:#fde68a;color:#3b2f05;padding:9px 11px;border-radius:4px;rotate:var(--r,0deg);box-shadow:0 6px 14px rgba(0,0,0,.35);font-size:12.5px;width:200px}
+.sticky.b{background:#bfdbfe;color:#0c2a52}.sticky.p{background:#ddd6fe;color:#2a1660}
+.chat{display:flex;flex-direction:column;gap:6px}
+.bub{max-width:88%;padding:7px 11px;border-radius:12px;font-size:13px}
+.bub.ai{background:#1f2160;border:1px solid #3a3a9a;align-self:flex-start;border-bottom-left-radius:3px}
+.bub.me{background:#0f3a63;border:1px solid #1f5f99;align-self:flex-end;border-bottom-right-radius:3px}
+.bub small{display:block;font-size:10px;color:var(--muted);letter-spacing:.8px;text-transform:uppercase}
+.file{background:#070a1d;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.file-h{font-family:var(--mono);font-size:11.5px;color:var(--muted);background:#0e1235;padding:5px 10px;border-bottom:1px solid var(--line)}
+.file pre,.terminal pre{margin:0;padding:10px 12px;font-family:var(--mono);font-size:12.3px;line-height:1.55;white-space:pre-wrap;color:#cfd5f5}
+.add{color:#7ee2a8}.c-dim{color:var(--dim)}.c-y{color:var(--yellow)}.c-g{color:var(--green)}.c-r{color:var(--red)}.c-v{color:var(--violet)}.c-b{color:var(--blue)}.c-o{color:var(--orange)}
+.terminal{background:#04050e;border:1px solid #232a5c;border-radius:12px;overflow:hidden}
+.th{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#0d1030;border-bottom:1px solid #232a5c;font-size:11.5px;color:var(--dim)}
+.th i{width:10px;height:10px;border-radius:50%;background:#f87171}.th i:nth-child(2){background:#fbbf24}.th i:nth-child(3){background:#34d399}.th span{margin-left:6px}
+.card{background:#0b102d;border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:13.5px}
+.card-h{display:flex;gap:8px;align-items:center;font-weight:700;margin-bottom:8px;font-size:13px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.pill{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid;white-space:nowrap}
+.pill.green{color:#7ee2a8;border-color:rgba(52,211,153,.5);background:rgba(52,211,153,.1)}
+.pill.blue{color:#9cc9ff;border-color:rgba(78,161,255,.5);background:rgba(78,161,255,.1)}
+.pill.violet{color:#d4c6ff;border-color:rgba(167,139,250,.55);background:rgba(139,92,246,.14)}
+.pill.orange{color:#fcd28a;border-color:rgba(245,158,11,.55);background:rgba(245,158,11,.1)}
+.pill.red{color:#fca5a5;border-color:rgba(248,113,113,.5);background:rgba(248,113,113,.1)}
+.pill.dim{color:var(--muted);border-color:var(--line);background:#0c1131}
+.note{font-size:13px;color:var(--muted);background:rgba(255,255,255,.03);border:1px dashed var(--line);border-radius:10px;padding:8px 11px}
+.note b{color:var(--text)}
+.cite{font-size:11.5px;color:var(--dim);margin-top:8px;font-family:var(--mono)}
+.qa .q{font-style:italic;color:#fff}.qa .a{color:#cde7d8}
+.opt{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#0c1131}
+.opt.pick{border-color:var(--green);box-shadow:0 0 0 3px rgba(52,211,153,.12)}
+.opt-t{font-size:11px;color:var(--muted);font-weight:700;margin-bottom:5px;letter-spacing:.5px}
+.orow{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.bar{height:7px;border-radius:9px;background:#1f2558;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--green),#a7f3d0);border-radius:9px}
+.gh{background:#0d1117;border:1px solid #30363d;border-radius:12px;font-size:13px;overflow:hidden}
+.gh-top{padding:10px 12px;border-bottom:1px solid #30363d;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.gh-open{background:#238636;color:#fff;border-radius:999px;font-size:11.5px;padding:2px 9px;font-weight:700}
+.gh-num{color:#8b949e}
+.gh-body{padding:4px 12px 10px}
+.gh-body h5{margin:10px 0 3px;font-size:12.5px;color:#e6edf3;border-bottom:1px solid #21262d;padding-bottom:2px}
+.gh-body p,.gh-body li{color:#c9d1d9;font-size:12.5px;margin:0 0 3px}
+.lbl{font-size:11px;border-radius:999px;padding:1px 8px;font-weight:700;white-space:nowrap}
+.lbl.spec{background:#1f6feb33;color:#79c0ff;border:1px solid #1f6feb}
+.lbl.rfa{background:#8957e533;color:#d2a8ff;border:1px solid #8957e5}
+.lbl.ni{background:#d2992233;color:#f2cc60;border:1px solid #d29922}
+.lbl.psafe{background:#2ea04333;color:#7ee787;border:1px solid #2ea043}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-size:10.5px;letter-spacing:1.1px;text-transform:uppercase;color:var(--dim);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line)}
+.tbl td{padding:7px 8px;border-bottom:1px solid rgba(38,46,99,.6);vertical-align:top}
+.ok{color:var(--green);font-weight:800}.no{color:var(--red);font-weight:800}
+.layers{display:grid;grid-template-columns:62px repeat(4,1fr);grid-template-rows:auto repeat(4,26px);gap:4px 10px;font-size:11.5px}
+.layers .ll{color:var(--muted);display:flex;align-items:center;font-weight:700}
+.layers .vcol{border-radius:9px;border:1px solid #a78bfa;background:repeating-linear-gradient(180deg,transparent 0 26px,rgba(7,9,22,.55) 26px 30px),linear-gradient(180deg,rgba(139,92,246,.7),rgba(78,161,255,.55));box-shadow:0 0 14px rgba(139,92,246,.3)}
+.layers .hband{border:2px dashed rgba(248,113,113,.8);border-radius:7px;margin:-3px -5px;display:flex;align-items:center;justify-content:flex-end;padding-right:6px;z-index:1;pointer-events:none}
+.layers .hband span{font-size:10.5px;font-weight:800;color:#fecaca;background:rgba(127,29,29,.85);border-radius:5px;padding:0 5px}
+.layers .lh{text-align:center;color:#fff;font-weight:700;font-family:var(--mono)}
+.ladder{display:flex;flex-direction:column;gap:5px;font-size:13px}
+.ladder div{display:flex;gap:8px;align-items:center;padding:6px 10px;border-radius:8px;background:#0c1131;border:1px solid var(--line)}
+.ladder div.hit{border-color:var(--violet);background:rgba(139,92,246,.16)}
+.ladder b{width:20px;color:var(--dim)}
+.marker{font-family:var(--mono);font-size:15px;color:var(--yellow);background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.4);border-radius:8px;padding:8px 12px;display:inline-block}
+.files{display:flex;flex-direction:column;gap:5px}
+.files div{display:flex;justify-content:space-between;gap:10px;font-family:var(--mono);font-size:12.3px;background:#0b102d;border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.files div span:last-child{color:var(--green)}
+.gauge{height:14px;border-radius:9px;background:#151a45;border:1px solid var(--line);position:relative;overflow:hidden}
+.gauge i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#34d399,#a3e635);border-radius:9px;transition:width .5s}
+.gauge .cue{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--orange)}
+.tdd{display:flex;flex-direction:column;gap:6px;font-family:var(--mono);font-size:12.3px}
+.tdd div{padding:6px 10px;border-radius:8px;border:1px solid}
+.tdd .r{color:#fecaca;border-color:rgba(248,113,113,.45);background:rgba(248,113,113,.08)}
+.tdd .g{color:#bbf7d0;border-color:rgba(52,211,153,.45);background:rgba(52,211,153,.08)}
+.tdd .f{color:#ddd6fe;border-color:rgba(167,139,250,.45);background:rgba(139,92,246,.08)}
+.seq{display:flex;flex-direction:column;gap:6px;counter-reset:s}
+.seq div{counter-increment:s;display:flex;gap:10px;align-items:flex-start;font-size:13px;background:#0b102d;border:1px solid var(--line);border-radius:9px;padding:7px 10px}
+.seq div::before{content:counter(s);flex:none;width:20px;height:20px;border-radius:50%;background:var(--purple);color:#fff;font-size:11.5px;font-weight:800;display:grid;place-items:center}
+.drill{margin-top:14px;background:linear-gradient(90deg,#7c3aed,#4f46e5);border:0;color:#fff;font-weight:700;border-radius:12px;padding:10px 16px;font-size:14px;box-shadow:0 8px 24px rgba(124,58,237,.35)}
+.drill:hover{filter:brightness(1.12)}
+.mini{display:flex;gap:6px;flex-wrap:wrap}
+.mini div{flex:1 1 120px;background:#0b102d;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px}
+.mini div b{display:block;font-size:12.5px;color:#fff;margin-bottom:2px}
+.mini div.o{border-top:3px solid #38bdf8}.mini div.a{border-top:3px solid var(--violet)}
+.itl{display:flex;gap:8px;flex-wrap:wrap}
+.itc{border-radius:10px;padding:7px 11px;font-size:12.5px;border:1px solid;background:#0b102d;min-width:118px}
+.itc small{display:block;font-size:10.5px;letter-spacing:1px;color:var(--dim);font-weight:700}
+.itc.closed{border-color:rgba(52,211,153,.55)}.itc.closed b{color:#7ee2a8}
+.itc.advanced{border-color:rgba(251,191,36,.55)}.itc.advanced b{color:#fcd34d}
+.itc.strike{border-color:rgba(248,113,113,.55)}.itc.strike b{color:#fca5a5}
+.itc.exit{border-color:rgba(78,161,255,.55)}.itc.exit b{color:#9cc9ff}
+.review{display:flex;flex-direction:column;gap:7px}
+.review div{display:flex;gap:10px;align-items:flex-start;padding:8px 11px;border-radius:10px;background:#0b102d;border:1px solid var(--line);font-size:13px}
+.review .ic{flex:none;font-weight:800;width:18px}
+@media (max-width:1000px){.d-body{grid-template-columns:1fr}.d-left{border-right:0;border-bottom:1px solid var(--line)}.g2{grid-template-columns:1fr}.flow{flex-direction:column}.flow>.arrow{rotate:90deg}}
+@keyframes hintfade{to{opacity:0;visibility:hidden}}
+.hint:hover{animation:none}
+
+.pipe{display:grid;grid-template-columns:repeat(7,1fr);gap:10px;position:relative;padding-bottom:34px}
+.pipe::after{content:"";position:absolute;left:6%;right:6%;bottom:8px;height:22px;border:2px dashed rgba(167,139,250,.45);border-top:0;border-radius:0 0 16px 16px}
+.pipe-loop{position:absolute;bottom:-4px;left:50%;translate:-50% 0;font-size:11.5px;color:var(--violet);background:var(--bg);padding:0 10px;z-index:1;white-space:nowrap}
+.ps{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 10px 10px;cursor:pointer;text-align:center;transition:transform .15s,border-color .15s}
+.ps:hover{transform:translateY(-2px);border-color:#3d4690}
+.ps.sel{border-color:var(--pc);box-shadow:0 0 0 3px color-mix(in srgb,var(--pc) 25%,transparent);background:var(--panel2)}
+.ps .ico{font-size:22px;line-height:1}
+.ps .l{font-size:10.5px;font-weight:800;letter-spacing:1px;color:var(--dim);margin-top:4px}
+.ps .t{font-weight:700;font-size:13.5px;line-height:1.25;margin-top:3px}
+.ps .w{display:inline-block;margin-top:6px;font-size:10.5px;border-radius:999px;padding:1px 8px;border:1px solid}
+.ps .w.a{color:#d4c6ff;border-color:rgba(167,139,250,.55)}.ps .w.o{color:#a5e3ff;border-color:rgba(56,189,248,.55)}
+.ps:not(:nth-child(7))::after{content:"›";position:absolute;right:-10px;top:50%;translate:0 -55%;color:var(--violet);font-size:20px;font-weight:800;z-index:1}
+.run-top{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+.run-top p{color:var(--muted);max-width:720px;margin:0}
+.ctrls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ctrls>button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:14px;font-weight:600}
+.ctrls>button.primary{background:linear-gradient(90deg,#7c3aed,#4f46e5);border:0;color:#fff;min-width:104px}
+.speed{display:flex;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;font-size:12px;color:var(--dim);align-items:center}
+.speed span{padding:0 6px}
+.speed button{background:transparent;border:0;border-radius:7px;padding:4px 8px;color:var(--muted);font-size:12.5px}
+.speed button.on{background:var(--purple);color:#fff}
+.narr{min-height:52px;background:linear-gradient(90deg,rgba(245,158,11,.12),rgba(245,158,11,.02));border:1px solid rgba(245,158,11,.35);border-radius:14px;padding:12px 16px;font-size:15px;margin-bottom:12px;display:flex;gap:10px;align-items:center}
+.narr::before{content:"🎙";font-size:18px}
+.run-grid{display:grid;grid-template-columns:1fr 290px;gap:14px}
+.dash{font-family:var(--mono);background:#04050e;border:1px solid #2a2f66;border-radius:14px;overflow:hidden;font-size:12.5px}
+.dash-h{display:flex;gap:18px;flex-wrap:wrap;align-items:center;padding:10px 14px;background:linear-gradient(90deg,#1a1450,#0d1340);border-bottom:1px solid #2a2f66}
+.dash-h b{color:#fff}.dash-h .br{color:var(--violet);font-weight:800}
+.dash-h .ctx{display:flex;gap:8px;align-items:center;margin-left:auto}
+.dash-h .gauge{width:140px;height:10px}
+.dsec{border-bottom:1px solid #1b2050;padding:8px 14px}
+.dsec:last-child{border-bottom:0}
+.dt{font-size:10.5px;letter-spacing:2px;color:var(--dim);font-weight:800;margin-bottom:6px}
+.q{width:100%;border-collapse:collapse}
+.q th{text-align:left;color:var(--dim);font-weight:600;font-size:11px;padding:3px 6px}
+.q td{padding:5px 6px;border-top:1px solid #141a42}
+.q tr.arow td{background:rgba(139,92,246,.12)}
+.stt{font-size:11px;font-weight:800;border-radius:6px;padding:1px 7px;border:1px solid}
+.stt.queued{color:var(--muted);border-color:#333a72}
+.stt.active{color:#fff;border-color:var(--violet);background:rgba(139,92,246,.35);animation:pulse 1.4s infinite}
+.stt.advanced{color:#fcd34d;border-color:rgba(251,191,36,.55)}
+.stt.closed{color:#7ee2a8;border-color:rgba(52,211,153,.55)}
+.stt.no-progress{color:#fca5a5;border-color:rgba(248,113,113,.55)}
+.act{height:236px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.ln{display:grid;grid-template-columns:62px 62px 1fr;gap:8px;animation:rise .3s ease forwards;opacity:0;translate:0 4px}
+.ln .ts{color:#4b5288}.ln .tg{font-weight:800;font-size:11px}
+.k-orch .tg{color:#38bdf8}.k-agent .tg{color:var(--violet)}.k-skill .tg{color:var(--blue)}.k-tool .tg{color:#9ca3af}.k-git .tg{color:var(--orange)}.k-gh .tg{color:var(--green)}.k-mark .tg,.k-mark .tx{color:var(--yellow)}.k-warn .tg,.k-warn .tx{color:var(--red)}
+.sum{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.sum div{background:#0b0f2b;border:1px solid #1d2358;border-radius:10px;padding:6px 10px}
+.sum small{display:block;color:var(--dim);font-size:10.5px;letter-spacing:1px}
+.sum b{font-size:20px;color:#fff;font-family:"Segoe UI",system-ui,sans-serif}
+.sum .bad b{color:var(--red)}
+.side{display:flex;flex-direction:column;gap:12px}
+.side .card{font-size:13px}
+.side .itl{flex-direction:column}
+.side .itc{min-width:0}
+.done-cta{display:none;margin-top:6px}
+.done-cta.on{display:block}
+.fine{font-size:12px;color:var(--dim);margin-top:10px}
+.gr-grid{align-items:start;display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:14px}
+.gr{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px 16px;cursor:pointer;transition:border-color .15s,transform .15s}
+.gr:hover{border-color:#3d4690;transform:translateY(-2px)}
+.gr .gi{font-size:24px}
+.gr h3{font-size:16px;margin:6px 0 4px}
+.gr p{color:var(--muted);font-size:13.5px;margin:0}
+.gr .more{display:none;margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:13.5px;color:#d6daf5}
+.gr.open{border-color:var(--violet);background:var(--panel2)}
+.gr.open .more{display:block}
+.gr .tagw{float:right;font-size:10.5px;letter-spacing:1px;font-weight:800;color:var(--dim)}
+.exit-t{margin-top:22px}
+.par{display:grid;grid-template-columns:210px 34px 1fr 34px 300px;align-items:start;gap:6px;margin-top:16px}
+.par .arr{align-self:center;text-align:center;color:var(--violet);font-size:26px}
+.pcol{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px}
+.pcol .dt{margin-bottom:8px}
+.tk{background:#0b102d;border:1px solid var(--line);border-radius:10px;padding:7px 9px;font-size:12.5px;margin-bottom:6px}
+.tk b{font-family:var(--mono)}
+.tk .lbls{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.tk.ser{opacity:.6;border-style:dashed}
+.lane{display:grid;grid-template-columns:70px 1fr;gap:10px;align-items:center;background:#0b102d;border:1px solid var(--line);border-radius:12px;padding:9px 12px;margin-bottom:8px}
+.lane .ln-l{font-size:11px;font-weight:800;color:var(--violet);letter-spacing:1px}
+.lane .meta{font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.lane .meta b{color:#fff}
+.lane .bar{height:9px}
+.lane .bar i{background:linear-gradient(90deg,#8b5cf6,#4ea1ff);width:0;animation:fill var(--dur) ease-in-out infinite}
+@keyframes fill{0%{width:0}80%{width:100%}100%{width:100%}}
+.integ{display:flex;flex-direction:column;gap:6px;font-size:12.5px}
+.integ div{background:#0b102d;border:1px solid var(--line);border-radius:9px;padding:6px 9px}
+.integ .fb{border-color:rgba(245,158,11,.5)}
+.main-br{margin-top:10px;text-align:center;font-family:var(--mono);font-size:12.5px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.45);border-radius:10px;padding:8px;color:#a7f3d0}
+.facts{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:18px}
+.facts div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13.5px;color:var(--muted)}
+.facts b{display:block;color:#fff;margin-bottom:3px;font-size:14px}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.cbox{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.cbox h3{margin:0 0 4px;font-size:18px}
+.cbox>p{color:var(--muted);font-size:14px}
+.zone{position:relative;height:48px;border-radius:12px;overflow:hidden;display:flex;margin:12px 0 6px;font-size:12px;font-weight:700}
+.zone div{display:flex;align-items:center;justify-content:center}
+.zone .z1{flex:4;background:linear-gradient(90deg,rgba(52,211,153,.45),rgba(52,211,153,.25))}
+.zone .z2{flex:2;background:rgba(251,191,36,.25)}
+.zone .z3{flex:4;background:repeating-linear-gradient(45deg,rgba(248,113,113,.22) 0 8px,rgba(248,113,113,.12) 8px 16px)}
+.zscale{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);font-family:var(--mono)}
+.memento{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:center;margin-top:12px}
+.mbox{background:#0b102d;border:1px solid var(--line);border-radius:12px;padding:10px;font-size:12.5px;text-align:center}
+.mbox.gone{opacity:.55;border-style:dashed}
+.mart{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.mart div{background:rgba(139,92,246,.12);border:1px solid rgba(167,139,250,.45);border-radius:10px;padding:8px;font-size:12px;text-align:center}
+.roles{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+.role{background:#0b102d;border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:13.5px}
+.role h4{margin:0 0 8px;color:#fff;font-size:14px;letter-spacing:0;text-transform:none}
+.role.h{border-top:3px solid var(--blue)}.role.a{border-top:3px solid var(--violet)}.role.o{border-top:3px solid #38bdf8}
+.vs{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px}
+.vs th{text-align:left;padding:8px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim);border-bottom:1px solid var(--line)}
+.vs td{padding:8px;border-bottom:1px solid rgba(38,46,99,.6)}
+.vs td:nth-child(2){color:#fca5a5}.vs td:nth-child(3){color:#a7f3d0}
+@media (max-width:1100px){.pipe{grid-template-columns:repeat(4,1fr)}.ps::after{display:none}.run-grid{grid-template-columns:1fr}.par{grid-template-columns:1fr}.par .arr{rotate:90deg}.cgrid,.roles{grid-template-columns:1fr}.sum{grid-template-columns:repeat(3,1fr)}}
+:fullscreen body,body:fullscreen{overflow:auto}
+
+/* customer-facing additions */
+details.talk{display:none}
+body.presenter details.talk{display:block}
+.tools{display:flex;gap:8px;align-items:center}
+.tools a{color:var(--text);text-decoration:none;font-size:13px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:transparent}
+.tools a:hover{border-color:var(--violet)}
+.d-foot{display:flex;justify-content:space-between;gap:10px;padding:12px 22px;border-top:1px solid var(--line);background:rgba(4,6,18,.25)}
+.d-foot button{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13.5px;color:var(--muted)}
+.d-foot button:hover{border-color:var(--pc);color:var(--text)}
+.d-foot button.nx{color:#fff;border-color:color-mix(in srgb,var(--pc) 60%,transparent);background:color-mix(in srgb,var(--pc) 18%,var(--panel2))}
+.site-foot{max-width:1320px;margin:0 auto;padding:18px 26px 64px;border-top:1px solid var(--line);font-size:12.5px;color:var(--dim);display:flex;flex-direction:column;gap:4px}
+.site-foot b{color:var(--muted)}
+.site-foot a{color:var(--violet)}
+.gloss{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:10px}
+.gloss div{background:#0b102d;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:13px;color:var(--muted)}
+.gloss b{display:block;color:#fff;margin-bottom:2px}
+.hint b{color:var(--orange)}
+body.presenter .hint{animation:none}
+:focus-visible{outline:2px solid var(--violet);outline-offset:2px}
+.st:focus-visible{outline:none}.st:focus-visible .node{stroke-width:5}
+@media (max-width:1100px){.topbar{flex-wrap:wrap;gap:8px 12px;padding:10px 16px}.brand{flex:1}.tabs{order:3;flex:1 1 100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.tabs button{white-space:nowrap;padding:6px 12px}}
+@media (max-width:760px){main{padding:16px 14px 60px}.d-head{flex-wrap:wrap}.hint{display:none}.pipe{grid-template-columns:repeat(2,1fr)}.sum{grid-template-columns:repeat(2,1fr)}.ln{grid-template-columns:58px 1fr}.ln .ts{display:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rise,.ln{opacity:1;translate:0 0}}
+
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">git-<b>loopy</b></span><span class="tagline"><span class="t1">PRDs in.</span> <span class="t2">Issues out.</span> <span class="t3">Loops run.</span></span></div>
+  <nav class="tabs" aria-label="Views">
+    <button data-tab="loop" class="active"><span class="k">1</span>The loop</button>
+    <button data-tab="iteration"><span class="k">2</span>Inside an Iteration</button>
+    <button data-tab="run"><span class="k">3</span>Watch a Run</button>
+    <button data-tab="guardrails"><span class="k">4</span>Guardrails</button>
+    <button data-tab="parallel"><span class="k">5</span>Parallel mode</button>
+    <button data-tab="concepts"><span class="k">6</span>Why it works</button>
+  </nav>
+  <div class="tools"><a href="https://github.com/bradcstevens/git-loopy" target="_blank" rel="noopener">View on GitHub ↗</a><button id="fs" title="Full screen (F)">⛶ Full screen</button></div>
+</header>
+
+<main>
+<section id="tab-loop" class="tab active">
+  <div class="intro">
+    <div>
+      <h1>How git-loopy works</h1>
+      <p>git-loopy turns well-shaped GitHub issues into bounded, observable, autonomous delivery with the GitHub Copilot SDK. <b>Humans plan and judge; agents execute, one issue at a time.</b> Click any step on the loop to drill in.</p>
+      <div class="legend"><span style="--c:#4ea1ff">Plan · human-led</span><span style="--c:#f59e0b">Gate · human decision</span><span style="--c:#a78bfa">Execute · autonomous</span><span style="--c:#34d399">Judge · human-led</span></div>
+    </div>
+    <div class="scenario"><div class="lbl">Example used throughout</div><b>OctoCAT Supply</b>, a sample React + Express + SQLite ordering app. Branch managers keep asking HQ "where is my order?" We'll take that idea all the way to shipped, reviewed code.</div>
+  </div>
+  <div class="map-wrap"><svg id="loopmap" role="img" aria-label="The git-loopy workflow as an infinity loop: planning on the left, execution on the right, the ready-for-agent gate in the middle"></svg></div>
+  <div id="step-detail" class="detail"></div>
+</section>
+
+<section id="tab-iteration" class="tab">
+  <div class="intro">
+    <div>
+      <h1>Inside one Iteration</h1>
+      <p>Step 7, up close. Every Iteration is a <b>brand-new agent session</b> that makes one bounded attempt at one issue. The <span style="color:#a5e3ff">Orchestrator</span> handles bookkeeping on either side; the <span style="color:#d4c6ff">agent</span> does the engineering in the middle.</p>
+    </div>
+    <button class="drill" data-go="loop-7" style="margin:0">← Back to the full loop</button>
+  </div>
+  <div id="pipe" class="pipe"></div>
+  <div id="sub-detail" class="detail"></div>
+</section>
+
+<section id="tab-run" class="tab">
+  <div class="run-top">
+    <div><h1>Watch a Run</h1><p>A simulated git-loopy Dashboard working the OctoCAT Supply Pool (#42 to #44). Watch the Queue, Activity, and Summary update, including a <span class="gl" data-term="Checkpoint">Checkpoint</span> and a <span class="gl" data-term="Strike">Strike</span>.</p></div>
+    <div class="ctrls">
+      <button id="sim-play" class="primary">▶ Play</button>
+      <button id="sim-step" title="Next event (→)">Step ⏭</button>
+      <button id="sim-reset" title="Restart (R)">↺ Restart</button>
+      <div class="speed"><span>Speed</span><button data-sp="1" class="on">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button></div>
+    </div>
+  </div>
+  <div id="sim-nar" class="narr"></div>
+  <div class="run-grid">
+    <div class="dash">
+      <div class="dash-h" id="dash-h"></div>
+      <div class="dsec"><div class="dt">QUEUE</div><table class="q" id="dash-q"></table></div>
+      <div class="dsec"><div class="dt">ACTIVITY</div><div id="dash-a" class="act"></div></div>
+      <div class="dsec"><div class="dt">SUMMARY</div><div id="dash-s" class="sum"></div></div>
+    </div>
+    <div class="side">
+      <div class="card"><div class="dt">ITERATIONS</div><div id="sim-tl" class="itl"></div></div>
+      <div class="card"><div class="dt">QUEUE STATUSES</div>
+        <div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+          <div><span class="stt queued">queued</span> seen, not yet worked</div>
+          <div><span class="stt active" style="animation:none">active</span> being worked now</div>
+          <div><span class="stt advanced">advanced</span> progressed, not closed</div>
+          <div><span class="stt closed">closed</span> finished via close keyword</div>
+          <div><span class="stt no-progress">no-progress</span> worked, nothing landed</div>
+        </div>
+      </div>
+      <div id="sim-done" class="done-cta"><button class="drill" data-go="loop-8" style="margin:0;width:100%">Run complete → Step 8: human review</button></div>
+    </div>
+  </div>
+  <p class="fine">Illustrative simulation modeled on the Python runner's live Dashboard (Queue, Activity, Summary). Issue numbers, commits, and timings are examples. Keys: <b>Space</b> play/pause · <b>→</b> step · <b>R</b> restart.</p>
+</section>
+
+<section id="tab-guardrails" class="tab">
+  <div class="intro">
+    <div><h1>Guardrails</h1><p>Autonomy with boundaries. These controls are what make it safe to let an agent work unattended. Click any card for details.</p></div>
+  </div>
+  <div id="gr-grid" class="gr-grid"></div>
+  <div class="cbox exit-t">
+    <h3>How a Run ends</h3>
+    <table class="tbl">
+      <tr><th>Outcome</th><th>Exit code</th><th>When</th></tr>
+      <tr><td><span class="pill green">Clean · Pool empty</span></td><td><code>0</code></td><td>An Iteration starts and finds no ready-for-agent work.</td></tr>
+      <tr><td><span class="pill green">Clean · Iteration cap</span></td><td><code>0</code></td><td>The optional cap (e.g. <code>git-loopy 10</code>) is reached.</td></tr>
+      <tr><td><span class="pill red">Aborted · stuck</span></td><td><code>1</code></td><td>Max consecutive Strikes reached (default 3). A human should investigate.</td></tr>
+      <tr><td><span class="pill red">Aborted · preflight</span></td><td><code>1</code></td><td>A precondition failed before Iteration 1: <code>gh</code> not authenticated, issue tracker not configured, malformed pricing.</td></tr>
+      <tr><td><span class="pill blue">Stop (human)</span></td><td class="c-dim">n/a</td><td>The loop engineer Stops the Run; the current Iteration winds down cleanly.</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="tab-parallel" class="tab">
+  <div class="intro">
+    <div>
+      <h1>Parallel mode <span class="pill violet" style="vertical-align:middle;font-size:12px">opt-in · Python runner</span></h1>
+      <p>When tickets are independent, git-loopy can work several at once without letting agents interfere with each other. Each runs in its own isolated <span class="gl" data-term="Lane">Lane</span>; finished work lands on the base branch one at a time through <span class="gl" data-term="Integration">Integration</span>.</p>
+    </div>
+    <div class="terminal" style="min-width:280px"><div class="th"><i></i><i></i><i></i><span>start</span></div><pre><span class="c-dim">$</span> git-loopy --parallel 3</pre></div>
+  </div>
+  <div class="par">
+    <div class="pcol"><div class="dt">POOL</div>
+      <div class="tk"><b>#43</b> Delivery timeline<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
+      <div class="tk"><b>#44</b> Status filter<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
+      <div class="tk"><b>#47</b> Supplier lead-time column<div class="lbls"><span class="lbl rfa">ready-for-agent</span><span class="lbl psafe">parallel-safe</span></div></div>
+      <div class="tk ser"><b>#48</b> Rename a shared model<div class="lbls"><span class="lbl rfa">ready-for-agent</span></div><div class="cite" style="margin-top:4px">no parallel-safe → runs serially</div></div>
+    </div>
+    <div class="arr">➜</div>
+    <div class="pcol"><div class="dt">LANES · EACH HAS ITS OWN GIT WORKTREE, BRANCH &amp; AGENT</div>
+      <div class="lane"><div class="ln-l">LANE 1</div><div><div class="meta"><b>#43</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:5.5s"></i></div></div></div>
+      <div class="lane"><div class="ln-l">LANE 2</div><div><div class="meta"><b>#44</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:7s"></i></div></div></div>
+      <div class="lane"><div class="ln-l">LANE 3</div><div><div class="meta"><b>#47</b> · isolated worktree · own branch · /tdd</div><div class="bar"><i style="--dur:4.5s"></i></div></div></div>
+      <div class="note">Agents don't share a working directory, so one Lane's edits don't land in another Lane's files mid-flight.</div>
+    </div>
+    <div class="arr">➜</div>
+    <div class="pcol"><div class="dt">INTEGRATION · ONE AT A TIME</div>
+      <div class="integ">
+        <div>① Merge a finished Lane branch into base</div>
+        <div>② Re-run the full feedback loops</div>
+        <div>③ Green → close the issue</div>
+        <div class="fb">⚠ Conflict or red loops → revert (base stays green) → auto-resolution agent, up to 3 attempts</div>
+        <div class="fb">↩ Still failing → falls back to a normal serial Iteration</div>
+      </div>
+      <div class="main-br">base branch · stays green ✓</div>
+    </div>
+  </div>
+  <div class="facts">
+    <div><b>Humans assert independence</b>Only issues labeled both ready-for-agent and parallel-safe are eligible. The runner never infers it.</div>
+    <div><b>No shared workspace</b>Each Lane works in its own git worktree and branch, isolated from the others.</div>
+    <div><b>Serialized landing</b>Branches land one at a time and are re-verified after each merge, so two individually-green branches don't quietly combine into a broken base.</div>
+    <div><b>Safe fallback</b>If auto-resolution can't land a branch, the issue drops back to the proven serial path, and Strikes still guard against a stuck loop.</div>
+    <div><b>Same issue semantics</b>Slices, blockers, and closure work exactly as in serial mode. Parallelism changes throughput, not behavior.</div>
+    <div><b>Per-Lane environment setup</b>A setup command (auto-detected, e.g. <code>npm ci</code> or <code>uv sync</code>) prepares each fresh worktree so feedback loops can run there.</div>
+  </div>
+</section>
+
+<section id="tab-concepts" class="tab">
+  <div class="intro"><div><h1>Why it works</h1><p>Two mental models explain why git-loopy slices work small and starts every Iteration from a clean slate, plus a clear split of who owns what.</p></div></div>
+  <div class="cgrid">
+    <div class="cbox">
+      <h3>🎯 The Smart Zone</h3>
+      <p>Model quality degrades as context grows. A practical budget is about <b>100k tokens per focused session</b>, even when a model advertises more. Keep every slice small enough that the agent can reason about the whole thing.</p>
+      <div class="zone"><div class="z1">Smart Zone · sharp reasoning</div><div class="z2">ceiling</div><div class="z3">drift · forgotten details</div></div>
+      <div class="zscale"><span>empty</span><span>~half the window</span><span>full window</span></div>
+      <p class="fine">How git-loopy stays inside it: <code>/wayfinder</code> for oversized planning, <code>/to-tickets</code> for small slices, one Active issue per Iteration, and a fresh context every Iteration. The Dashboard shows live Context fill with a Smart Zone cue.</p>
+    </div>
+    <div class="cbox">
+      <h3>🧩 The Memento Model</h3>
+      <p>Every Iteration starts with no memory. That's a feature: durable state lives only in reviewable artifacts, never in an opaque, ever-growing conversation.</p>
+      <div class="memento">
+        <div class="mbox gone">Iteration 1<br>context discarded</div>
+        <div class="mbox gone">Iteration 2<br>context discarded</div>
+        <div class="mbox">Iteration 3<br>reads ⬇</div>
+        <div class="mart"><div>📜 Commits</div><div>🎫 Issues &amp; comments</div><div>📖 CONTEXT.md</div><div>🏛 Spec &amp; ADRs</div></div>
+      </div>
+      <p class="fine">If something matters to a later Iteration, it must live in one of these. In the Run simulation, Iteration 5 recovered from Iteration 4's issue comment, not from its memory.</p>
+    </div>
+  </div>
+  <div class="cbox" style="margin-top:16px">
+    <h3>👥 Who owns what</h3>
+    <div class="roles">
+      <div class="role h"><h4>🧑‍💻 Loop engineer</h4><ul><li>Intent and domain language</li><li>Slicing and acceptance criteria</li><li>The ready-for-agent gate</li><li>Guardrails and Config</li><li>Final judgment</li></ul></div>
+      <div class="role a"><h4>🤖 Agent (GitHub Copilot)</h4><ul><li>Picks one issue from the Pool</li><li>Recovers context from the repo</li><li>Builds test-first with skills</li><li>Runs the feedback loops</li><li>Commits and closes the issue</li></ul></div>
+      <div class="role o"><h4>⚙️ Orchestrator (git-loopy)</h4><ul><li>Collects and filters the Pool</li><li>Starts a fresh session per Iteration</li><li>Close backstop, Checkpoints, push</li><li>Counts Strikes, enforces exits</li><li>Dashboard, logs, telemetry</li></ul></div>
+    </div>
+  </div>
+  <div class="cbox" style="margin-top:16px">
+    <h3>From vibes to value</h3>
+    <table class="vs">
+      <tr><th></th><th>Prompt-to-code</th><th>Loop engineering with git-loopy</th></tr>
+      <tr><td>Intent</td><td>Lives in one chat; lost when it ends</td><td>Spec, CONTEXT.md, and ADRs in the repo</td></tr>
+      <tr><td>Scope</td><td>"Build the feature" in one giant context</td><td>Small tracer-bullet tickets, one per Iteration</td></tr>
+      <tr><td>Control</td><td>The agent decides what to touch</td><td>A human ready-for-agent gate</td></tr>
+      <tr><td>Quality</td><td>"Looks right to me"</td><td>TDD plus your feedback loops before every commit</td></tr>
+      <tr><td>Stuck agent</td><td>Spins silently</td><td>Strikes abort the Run for a human</td></tr>
+      <tr><td>Visibility</td><td>Terminal scrollback</td><td>Live Dashboard, JSONL replay, OpenTelemetry</td></tr>
+      <tr><td>Accountability</td><td>Unclear</td><td>A human reviews against the spec</td></tr>
+    </table>
+  </div>
+  <div class="cbox" style="margin-top:16px">
+    <h3>📚 Glossary</h3>
+    <p class="fine" style="margin-top:0">Terms with a dotted underline anywhere on this page show these definitions on hover or tap.</p>
+    <div id="gloss" class="gloss"></div>
+  </div>
+</section>
+</main>
+
+<footer class="site-foot">
+  <div><b>git-loopy</b> is an open-source project (MIT license) built on the GitHub Copilot SDK. It is not an officially supported GitHub product. Source, docs, and setup: <a href="https://github.com/bradcstevens/git-loopy" target="_blank" rel="noopener">github.com/bradcstevens/git-loopy</a>.</div>
+  <div>Its skill-driven workflow was inspired by Matt Pocock's work on agent skills. The OctoCAT Supply scenario, issue numbers, commits, and the Run simulation are illustrative examples.</div>
+</footer>
+
+<div class="hint" id="hint"></div>
+<div id="tip" class="tip"></div>
+<script>
+const GLOSS = {
+  "Loop engineer": "The human who designs, triages, and supervises the loop. Owns intent, domain language, issue slicing, acceptance criteria, guardrails, and final judgment.",
+  "Run": "One invocation of git-loopy, spanning many Iterations until the work runs out, the Iteration cap is hit, or Strikes trip.",
+  "Iteration": "One cycle: collect the Pool, a fresh agent works exactly one issue, then commit accounting and a progress check.",
+  "Pool": "The open ready-for-agent issues (with What to build + Acceptance criteria) collected at the start of each Iteration and offered to the agent together.",
+  "Active issue": "The single issue the agent is working in the current Iteration, self-selected from the Pool.",
+  "Working marker": "The agent's up-front declaration, <working issue=N>, that binds the Iteration to its Active issue so time and output are attributed live.",
+  "Strike": "An Iteration with no meaningful progress: no agent commit and no closure. Consecutive Strikes (default 3) abort the Run.",
+  "Checkpoint": "A runner-authored commit that saves leftover uncommitted work at an Iteration boundary. It never closes an issue and never counts as progress.",
+  "Queue": "The per-Run ledger of every issue seen in any Pool, each with a status: queued, active, advanced, closed, no-progress, gone.",
+  "Dashboard": "The live interface: header, Queue, Activity, and Summary on one screen. Selecting a Queue row opens that issue's Log.",
+  "Smart Zone": "The context range where models still reason well, roughly 100k tokens per focused session. Work is sliced so each attempt stays inside it.",
+  "Memento Model": "Every Iteration starts with no memory. State survives only in reviewable artifacts: commits, issues, CONTEXT.md, and ADRs.",
+  "Orchestrator": "The runner's loop logic (Python, Bash, or PowerShell): collects the Pool, runs the agent, backstops closures, Checkpoints, pushes, and counts Strikes.",
+  "Tracer bullet": "A thin vertical slice through every layer (data, API, UI, tests) that is demoable on its own.",
+  "ready-for-agent": "The triage label a human applies to say 'the agent may work this'. It is the only way into the Pool.",
+  "Wrapper contract": "The language-neutral spec every Orchestrator implements, held in lockstep by a shared conformance suite in CI.",
+  "Lane": "One concurrent execution slot in Parallel mode: its own git worktree, branch, and agent session.",
+  "Integration": "Parallel mode's serialized stage: bring each finished Lane branch into the base branch one at a time, re-run feedback loops, then close the issue.",
+  "parallel-safe": "An extra label a human adds alongside ready-for-agent to assert an issue is independent enough to run concurrently. Never inferred.",
+  "Feedback loops": "The repository's own checks (tests, type checks, lint, build) listed in AGENTS.md and run before every commit.",
+  "Context fill": "Live context-window occupancy for the current Iteration. It resets at every Iteration boundary.",
+  "Spec": "The durable destination issue created by /to-spec: problem, user stories, implementation decisions, testing seams, and exclusions."
+};
+
+const PH = {
+  plan:  { name: "Plan · Human-led",      c: "#4ea1ff" },
+  gate:  { name: "Gate · Human decision", c: "#f59e0b" },
+  exec:  { name: "Execute · Autonomous",  c: "#a78bfa" },
+  judge: { name: "Judge · Human-led",     c: "#34d399" }
+};
+
+const OWN = { h: "🧑‍💻", a: "🤖", o: "⚙️" };
+
+const STEPS = [
+{
+  n: 1, ph: "plan", t: 0.78, title: "Start with the vague idea", sub: "/intake · /grill-with-docs", lab: { dx: 0, dy: -48, a: "middle" },
+  lede: "Turn a messy request into shared understanding before any code is written.",
+  owners: [["h", "Loop engineer", "answers & decides"], ["a", "Agent", "interviews"]],
+  what: [
+    "<code>/intake</code> bundles scattered notes, threads, and screenshots into one grill-ready brief.",
+    "<code>/grill-with-docs</code> interviews the [[Loop engineer]] one question at a time until no hidden decisions remain, writing settled terms into <code>CONTEXT.md</code>.",
+    "Too big for one session? <code>/wayfinder</code> maps the fog into linked investigation tickets first."
+  ],
+  why: "Agents are fast but literal. Every ambiguity left here becomes a guess later. Grilling makes the decisions explicit while a human is still in the room.",
+  skills: ["/intake", "/grill-me", "/grill-with-docs", "/wayfinder"],
+  io: ["Notes, threads, tickets, screenshots", "Grill-ready brief + settled vocabulary"],
+  talk: "This is the step most teams skip with AI. Instead of prompting 'build delivery tracking', the agent interviews us like a senior engineer would, and writes the answers down so every future agent uses the same words.",
+  ex: `
+<div class="flow">
+  <div class="col" style="flex:none">
+    <div class="lab rise">Messy inputs</div>
+    <div class="sticky rise" style="--r:-2deg">💬 <b>Slack</b> · "Branch managers keep emailing HQ to ask where their orders are."</div>
+    <div class="sticky b rise" style="--r:1.5deg">🎫 <b>Support</b> · 37 "where is my order?" tickets last month</div>
+    <div class="sticky p rise" style="--r:-1deg">📧 <b>VP Ops</b> · "Can we just show delivery status?"</div>
+  </div>
+  <div class="arrow rise">➜</div>
+  <div class="col grow">
+    <div class="lab rise">/grill-with-docs</div>
+    <div class="chat">
+      <div class="bub ai rise"><small>Agent</small>Is "delivered" tracked per order or per line item?</div>
+      <div class="bub me rise"><small>Loop engineer</small>Per line. One order can arrive in several deliveries.</div>
+      <div class="bub ai rise"><small>Agent</small>Then what should an order with 2 of 3 lines delivered say?</div>
+      <div class="bub me rise"><small>Loop engineer</small>"Partially delivered."</div>
+      <div class="bub ai rise"><small>Agent</small>Who sees it: branch managers only, or HQ too?</div>
+      <div class="bub me rise"><small>Loop engineer</small>Both, same view.</div>
+    </div>
+    <div class="file rise"><div class="file-h">CONTEXT.md</div><pre><span class="add">+ **Fulfillment status**: derived from an order's deliveries.
++   Pending · In transit · Partially delivered · Delivered
++   _Avoid_: shipping state, order state</span></pre></div>
+  </div>
+</div>`
+},
+{
+  n: 2, ph: "plan", t: 0.95, title: "Buy evidence", sub: "/research · /prototype", lab: { dx: -34, dy: -6, a: "end" },
+  lede: "Settle factual and behavioral questions with evidence, not confidence.",
+  owners: [["h", "Loop engineer", "decides"], ["a", "Agent", "investigates & sketches"]],
+  what: [
+    "<code>/research</code> answers factual questions from primary sources (code, docs, APIs) and saves cited findings in the repo.",
+    "<code>/prototype</code> builds a throwaway logic or UI sketch when running something is cheaper than another debate.",
+    "Findings feed back into the grill. Evidence narrows the decision; it never replaces human judgment."
+  ],
+  why: "Cheap evidence now prevents expensive rework later. A ten-minute prototype can end a two-hour debate.",
+  skills: ["/research", "/prototype", "/handoff"],
+  io: ["Open questions from the grill", "Cited findings + a decision"],
+  talk: "Notice the agent didn't guess the schema; it checked the code and cited it. And instead of arguing about UI in a meeting, we looked at two throwaway versions and picked one.",
+  ex: `
+<div class="g2">
+  <div class="card qa rise">
+    <div class="card-h"><span class="pill blue">/research</span> Factual question</div>
+    <p class="q">"Do we already know when each line item ships and arrives?"</p>
+    <p class="a"><span class="ok">✓ Yes.</span> Each <b>OrderDetail</b> links to one or more <b>Deliveries</b> through <b>OrderDetailDelivery</b>, and every Delivery carries a <code>status</code> and a <code>deliveryDate</code>. <b>No schema change needed.</b></p>
+    <div class="cite">cited: api/src/models/orderDetailDelivery.ts<br>cited: api/src/models/delivery.ts</div>
+  </div>
+  <div class="card rise">
+    <div class="card-h"><span class="pill blue">/prototype</span> UI question · throwaway</div>
+    <div class="opt rise"><div class="opt-t">OPTION A · single chip</div><div class="orow"><span>#1043 Spring restock</span><span class="pill orange">In transit</span></div></div>
+    <div class="opt pick rise"><div class="opt-t">OPTION B · chip + per-line progress <span class="ok">✓ chosen</span></div><div class="orow"><span>#1043 Spring restock</span><span class="pill blue">Partially delivered</span></div><div class="bar"><i style="width:66%"></i></div><div class="cite" style="margin-top:4px">2 of 3 lines delivered</div></div>
+    <div class="note">Decision fed back into the grill: badge plus per-line progress.</div>
+  </div>
+</div>`
+},
+{
+  n: 3, ph: "plan", t: 1.12, title: "Record the destination", sub: "/to-spec · CONTEXT.md · ADRs", lab: { dx: 0, dy: 46, a: "middle" },
+  lede: "Write down where we're going in durable, reviewable artifacts.",
+  owners: [["h", "Loop engineer", "approves"], ["a", "Agent", "drafts"]],
+  what: [
+    "<code>/to-spec</code> turns the conversation into a [[Spec]] issue: problem, user stories, implementation decisions, testing seams, and explicit exclusions.",
+    "<code>CONTEXT.md</code> holds the shared vocabulary. ADRs in <code>docs/adr/</code> record consequential decisions and why.",
+    "The spec is the destination that every later Iteration, and the final review, is judged against."
+  ],
+  why: "Conversations disappear; artifacts don't. Every future agent starts fresh and reads these, so intent survives without anyone re-explaining it.",
+  skills: ["/to-spec", "/domain-modeling"],
+  io: ["Shared understanding + evidence", "Spec issue #41, ADR, CONTEXT.md"],
+  talk: "This is the contract. When we review the agent's work at the end, we review it against this spec, not against someone's memory of a meeting.",
+  ex: `
+<div class="g2">
+  <div class="gh rise">
+    <div class="gh-top"><span class="gh-open">● Open</span><b>Spec: Order fulfillment status</b><span class="gh-num">#41</span><span class="lbl spec">spec</span></div>
+    <div class="gh-body">
+      <h5>Problem</h5><p>Branch managers can't see where their orders are, so they email HQ.</p>
+      <h5>User stories</h5><ul><li>As a branch manager, I see each order's fulfillment status on the Orders list.</li><li>I see a per-line delivery timeline on an order.</li><li>I can filter to orders that aren't delivered yet.</li></ul>
+      <h5>Implementation decisions</h5><p>Status is derived at read time (ADR-0007).</p>
+      <h5>Testing seams</h5><p>Status derivation · Orders API · Orders list UI</p>
+      <h5>Out of scope</h5><p>Carrier integrations · customer-facing tracking links</p>
+    </div>
+  </div>
+  <div class="col">
+    <div class="file rise"><div class="file-h">docs/adr/0007-derive-fulfillment-status.md</div><pre><span class="c-g">Status: accepted</span>
+<b>Decision:</b> derive fulfillment status from
+deliveries at read time.
+<b>Rejected:</b> a stored status column; it
+drifts from the records it summarizes.</pre></div>
+    <div class="file rise"><div class="file-h">CONTEXT.md</div><pre>Fulfillment status · Delivery · Order line</pre></div>
+    <div class="note rise">The spec is the <b>destination</b>. Tickets (next step) are the <b>route</b>.</div>
+  </div>
+</div>`
+},
+{
+  n: 4, ph: "plan", t: 1.33, title: "Create the route", sub: "/to-tickets", lab: { dx: -24, dy: 46, a: "middle" },
+  lede: "Slice the spec into small, independently verifiable tickets with explicit dependencies.",
+  owners: [["a", "Agent", "proposes slices"], ["h", "Loop engineer", "approves breakdown"]],
+  what: [
+    "<code>/to-tickets</code> breaks the spec into [[Tracer bullet]] slices. Each cuts through every layer and is demoable on its own.",
+    "Each ticket fits one fresh context window and states <code>## What to build</code>, <code>## Acceptance criteria</code>, and <code>## Blocked by</code>.",
+    "The human checks granularity and blocking edges before anything is published."
+  ],
+  why: "Small slices keep the agent in its [[Smart Zone]] and make every result easy to verify. Blocking edges tell the loop what can run now.",
+  skills: ["/to-tickets"],
+  io: ["Spec #41", "Issues #42 to #45 with blocking edges"],
+  talk: "We never hand the agent 'build the feature'. We hand it four small, testable slices, each of which works end to end on its own.",
+  ex: `
+<div class="g2">
+  <div class="col">
+    <div class="lab rise">Vertical, not horizontal</div>
+    <div class="layers rise">
+      <div></div><div class="lh">#42</div><div class="lh">#43</div><div class="lh">#44</div><div class="lh">#45</div>
+      <div class="ll" style="grid-column:1;grid-row:2">UI</div><div class="ll" style="grid-column:1;grid-row:3">API</div><div class="ll" style="grid-column:1;grid-row:4">Data</div><div class="ll" style="grid-column:1;grid-row:5">Tests</div>
+      <div class="vcol" style="grid-column:2;grid-row:2/6"></div><div class="vcol" style="grid-column:3;grid-row:2/6"></div><div class="vcol" style="grid-column:4;grid-row:2/6"></div><div class="vcol" style="grid-column:5;grid-row:2/6"></div>
+      <div class="hband" style="grid-column:2/6;grid-row:3"><span>✗ horizontal</span></div>
+    </div>
+    <div class="note rise"><span class="ok">✓</span> Each ticket cuts through every layer and can be demoed alone.<br><span class="no">✗</span> Not "all the API first, then all the UI".</div>
+  </div>
+  <div class="col">
+    <div class="lab rise">Blocking edges</div>
+    <svg viewBox="0 0 400 210" class="rise" style="width:100%">
+      <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#a78bfa"/></marker></defs>
+      <g stroke="#a78bfa" stroke-width="2" fill="none" marker-end="url(#ah)">
+        <path d="M118,105 C140,105 140,60 160,58"/><path d="M118,105 C140,105 140,150 160,152"/><path d="M262,58 L288,58"/>
+      </g>
+      <g font-family="Segoe UI,sans-serif" font-size="11.5">
+        <rect x="14" y="82" width="104" height="46" rx="10" fill="#0e3b2c" stroke="#34d399" stroke-width="2"/>
+        <text x="66" y="101" fill="#fff" font-weight="800" text-anchor="middle">#42 Status badge</text><text x="66" y="118" fill="#7ee2a8" text-anchor="middle">frontier · start now</text>
+        <rect x="160" y="36" width="102" height="44" rx="10" fill="#141a45" stroke="#3d4690"/>
+        <text x="211" y="55" fill="#fff" font-weight="800" text-anchor="middle">#43 Timeline</text><text x="211" y="71" fill="#9ba3cc" text-anchor="middle">blocked by #42</text>
+        <rect x="160" y="130" width="102" height="44" rx="10" fill="#141a45" stroke="#3d4690"/>
+        <text x="211" y="149" fill="#fff" font-weight="800" text-anchor="middle">#44 Status filter</text><text x="211" y="165" fill="#9ba3cc" text-anchor="middle">blocked by #42</text>
+        <rect x="290" y="36" width="104" height="44" rx="10" fill="#141a45" stroke="#3d4690"/>
+        <text x="342" y="55" fill="#fff" font-weight="800" text-anchor="middle">#45 Late alerts</text><text x="342" y="71" fill="#9ba3cc" text-anchor="middle">blocked by #43</text>
+      </g>
+    </svg>
+    <div class="file rise"><div class="file-h">Issue #42 · Fulfillment status badge on Orders list</div><pre><b>## What to build</b>
+    Branch managers see a fulfillment status badge on every row of the Orders list.
+
+<b>## Acceptance criteria</b>
+- [ ] 2 of 3 lines delivered shows "Partially delivered"
+- [ ] No deliveries shows "Pending"
+
+<b>## Blocked by</b>
+None, can start immediately</pre></div>
+  </div>
+</div>`
+},
+{
+  n: 5, ph: "gate", t: 1.5, title: "Open the execution gate", sub: "/triage → ready-for-agent", lab: { dx: 0, dy: 186, a: "middle" }, lead: true,
+  lede: "A human decides which issues the agent may work on, by applying one label.",
+  owners: [["h", "Loop engineer", "makes the call"]],
+  what: [
+    "<code>/triage</code> checks each ticket is actionable: clear <i>What to build</i>, testable acceptance criteria, known blockers.",
+    "Approved tickets get [[ready-for-agent]], the only door into the autonomous loop.",
+    "Anything needing a human decision gets <code>needs-info</code> or <code>ready-for-human</code> and stays out.",
+    "Optional: add [[parallel-safe]] to assert a ticket can run alongside others."
+  ],
+  why: "The label is a delegation decision, not a guess by the tool. You decide exactly which issues the agent works on.",
+  skills: ["/triage"],
+  io: ["Draft tickets", "The ready-for-agent Pool"],
+  talk: "This is the control point. Nothing reaches the agent unless a person put this label on it, and #45 shows the gate saying no.",
+  ex: `
+<table class="tbl rise">
+  <tr><th>Ticket</th><th>What to build</th><th>Acceptance criteria</th><th>Decision</th></tr>
+  <tr class="rise"><td><b>#42</b> Status badge</td><td class="ok">✓</td><td class="ok">✓</td><td><span class="lbl rfa">ready-for-agent</span></td></tr>
+  <tr class="rise"><td><b>#43</b> Delivery timeline</td><td class="ok">✓</td><td class="ok">✓</td><td><span class="lbl rfa">ready-for-agent</span> <span class="c-dim" style="font-size:12px">waits on #42</span></td></tr>
+  <tr class="rise"><td><b>#44</b> Status filter</td><td class="ok">✓</td><td class="ok">✓</td><td><span class="lbl rfa">ready-for-agent</span></td></tr>
+  <tr class="rise"><td><b>#45</b> Late alerts</td><td class="ok">✓</td><td class="no">✗ "late" is undefined</td><td><span class="lbl ni">needs-info</span></td></tr>
+</table>
+<div class="g2" style="margin-top:14px">
+  <div class="card rise"><div class="card-h">🚪 Through the gate</div><p style="margin:0">#42, #43, #44 enter the <span class="gl" data-term="Pool">Pool</span>. The agent will still respect blockers: #43 and #44 wait until #42 is closed.</p></div>
+  <div class="card rise"><div class="card-h">✋ Held back</div><p style="margin:0">#45 needs a business decision ("how late is late?"). It stays out of the loop until a human answers.</p></div>
+</div>`
+},
+{
+  n: 6, ph: "exec", t: 1.68, title: "Start the Run", sub: "git-loopy 10", lab: { dx: -18, dy: -46, a: "middle" },
+  lede: "Launch git-loopy and step back. It works the Pool one Iteration at a time.",
+  owners: [["h", "Loop engineer", "launches & supervises"], ["o", "Orchestrator", "runs the loop"]],
+  what: [
+    "One command starts a [[Run]]: <code>git-loopy</code> (unlimited) or <code>git-loopy 10</code> (cap at 10 Iterations).",
+    "Config sets the model, reasoning effort, and the [[Strike]] limit (default 3).",
+    "Pick a runner that fits your platform: Python (reference, live Dashboard), Bash, or PowerShell, all on one [[Wrapper contract]].",
+    "Supervise live from the [[Dashboard]], or detach and let it run unattended."
+  ],
+  why: "The human moves from typing code to supervising a system, with every action observable and replayable from JSONL logs.",
+  skills: ["git-loopy CLI", "Copilot SDK", "gh", "git"],
+  io: ["ready-for-agent Pool + guardrails", "A Run with a live Dashboard and replay logs"],
+  talk: "From here the agent works on its own, but it is never a black box. Everything shows up live on the Dashboard and in a replayable log.",
+  ex: `
+<div class="terminal rise"><div class="th"><i></i><i></i><i></i><span>octocat-supply · illustrative output</span></div><pre><span class="c-dim">$</span> <b>git-loopy 10</b>
+<span class="c-v">git-loopy</span> · run <b>7f3a2c</b> · model claude-opus-4.8 · effort max
+guardrails · max strikes <b>3</b> · iteration cap <b>10</b>
+preflight  <span class="c-g">✓</span> gh authenticated  <span class="c-g">✓</span> issue tracker configured  <span class="c-g">✓</span> PROMPT.md
+<span class="c-b">Iteration 1</span> · collecting ready-for-agent Pool…</pre></div>
+<div class="g2" style="margin-top:12px">
+  <div class="card rise"><div class="card-h">🐍 Python · reference</div>Live Textual Dashboard, model picker, cost estimates, optional OpenTelemetry, Parallel mode.</div>
+  <div class="card rise"><div class="card-h">🐚 Bash &nbsp;·&nbsp; 💠 PowerShell</div>Same loop contract with streamed output. Conformance suite in CI keeps every runner in lockstep.</div>
+</div>
+<div class="note rise" style="margin-top:12px">Every Run writes <code>.git-loopy/logs/&lt;run&gt;.jsonl</code> (replayable events) and <code>.git-loopy/runs/&lt;run&gt;.json</code> (per-Iteration rollup).</div>`
+},
+{
+  n: 7, ph: "exec", t: 2.0, title: "Complete one Iteration", sub: "repeats ×N", lab: { dx: 52, dy: -4, a: "start" }, big: true, drill: true,
+  lede: "One fresh agent. One issue. One verified, committed slice.",
+  owners: [["a", "Agent", "does the work"], ["o", "Orchestrator", "keeps the books"]],
+  what: [
+    "<b>Collect the Pool</b>: open [[ready-for-agent]] issues with the required sections.",
+    "<b>Declare the Active issue</b>: pick exactly one and emit a [[Working marker]].",
+    "<b>Recover context</b>: read AGENTS.md, CONTEXT.md, ADRs, the issue, and recent commits.",
+    "<b>Build a vertical slice</b> with <code>/tdd</code>, then run the repo's [[Feedback loops]].",
+    "<b>Commit &amp; close</b> with <code>Closes #N</code>; the Orchestrator Checkpoints leftovers, pushes, and accounts for progress."
+  ],
+  why: "Bounding each attempt to one issue in a fresh context is what keeps autonomous work small, focused, and reviewable.",
+  skills: ["/tdd", "/diagnosing-bugs", "/prototype", "/codebase-design"],
+  io: ["Pool + last 5 commits + PROMPT.md", "One closed issue, pushed commits"],
+  talk: "Each Iteration is like handing one ticket to a brand-new engineer who reads the docs, does the work test-first, runs the checks, and closes the ticket. Then they leave and the next one starts fresh.",
+  ex: `
+<div class="lab rise">Iteration 1 on issue #42</div>
+<div class="mini">
+  <div class="o rise"><b>① Collect</b>Pool: #42 #43 #44</div>
+  <div class="a rise"><b>② Declare</b><span class="c-y">&lt;working issue=42&gt;</span></div>
+  <div class="a rise"><b>③ Recover</b>AGENTS · CONTEXT · ADR-0007</div>
+  <div class="a rise"><b>④ Build</b>/tdd red → green ×2</div>
+  <div class="a rise"><b>⑤ Verify</b>test · lint · build <span class="ok">✓</span></div>
+  <div class="a rise"><b>⑥ Commit</b>Closes #42 · CLOSED</div>
+  <div class="o rise"><b>⑦ Account</b>push · strikes 0/3</div>
+</div>
+<div class="note rise" style="margin-top:12px"><b>Fresh context, every time.</b> Iteration 2 won't remember any of this. It will read the commit and closed issue instead. That's the <span class="gl" data-term="Memento Model">Memento Model</span>.</div>
+<button class="drill rise" data-go="iteration">Drill into the Iteration →</button>`
+},
+{
+  n: 8, ph: "judge", t: 2.62, title: "Repeat, then judge", sub: "review vs. spec", lab: { dx: 34, dy: -38, a: "start" },
+  lede: "Iterations repeat until the work runs out. Then a human judges the result.",
+  owners: [["o", "Orchestrator", "repeats & stops"], ["h", "Loop engineer", "judges"]],
+  what: [
+    "Each new [[Iteration]] re-collects the [[Pool]] with a fresh context. Closed issues and commits carry state forward.",
+    "The Run ends cleanly when the Pool is empty or the cap is hit, or aborts (exit 1) when consecutive [[Strike]]s show it's stuck.",
+    "The [[Loop engineer]] reviews pushed commits against the spec, acceptance criteria, and standards: accept, reopen, or slice a new issue back through the gate."
+  ],
+  why: "Autonomous execution does not outsource accountability. The human stays the judge, and every miss becomes a new, smaller ticket.",
+  skills: ["/code-review", "/to-tickets", "/triage"],
+  io: ["Pushed commits + closed issues", "Accepted value or new sliced issues"],
+  talk: "The loop doesn't end with 'the AI said it's done'. It ends with us checking the result against the spec we wrote at the start. Anything off becomes a new small ticket.",
+  ex: `
+<div class="lab rise">The Run · 6 Iterations</div>
+<div class="itl">
+  <div class="itc closed rise"><small>ITER 1</small><b>#42 closed</b></div>
+  <div class="itc advanced rise"><small>ITER 2</small><b>#43 advanced</b> + Checkpoint</div>
+  <div class="itc closed rise"><small>ITER 3</small><b>#43 closed</b></div>
+  <div class="itc strike rise"><small>ITER 4</small><b>#44 Strike 1/3</b></div>
+  <div class="itc closed rise"><small>ITER 5</small><b>#44 closed</b></div>
+  <div class="itc exit rise"><small>ITER 6</small><b>Pool empty</b> · exit 0</div>
+</div>
+<div class="lab rise" style="margin-top:14px">Loop engineer review against spec #41</div>
+<div class="review">
+  <div class="rise"><span class="ic ok">✓</span><span><b>#42 Status badge</b>: matches acceptance criteria. Accepted.</span></div>
+  <div class="rise"><span class="ic ok">✓</span><span><b>#44 Status filter</b>: accepted.</span></div>
+  <div class="rise"><span class="ic c-o">↺</span><span><b>#43 Timeline</b>: shows UTC, branches expect local time. New slice <b>#46 "Show delivery times in branch timezone"</b> goes back through the gate.</span></div>
+  <div class="rise"><span class="ic c-dim">…</span><span><b>#45 Late alerts</b>: still waiting on the "how late is late?" decision.</span></div>
+</div>
+<button class="drill rise" data-go="run">Watch this Run play out →</button>`
+}
+];
+
+const SUBS = [
+{
+  ico: "📥", w: "o", title: "Collect the Pool",
+  lede: "The Orchestrator gathers the only issues the agent is allowed to work.",
+  what: [
+    "Lists every open issue labeled [[ready-for-agent]] with <code>gh issue list</code>.",
+    "Keeps only issues whose body has both <code>## What to build</code> and <code>## Acceptance criteria</code>. Bare specs are skipped.",
+    "Hands the [[Pool]], the last 5 commits, and <code>PROMPT.md</code> to a <b>brand-new</b> Copilot agent session."
+  ],
+  why: "The agent is only offered approved work. If it isn't in the Pool, it isn't on the table this Iteration.",
+  ex: `
+<div class="terminal rise"><div class="th"><i></i><i></i><i></i><span>Orchestrator</span></div><pre><span class="c-dim">$</span> gh issue list --label ready-for-agent --state open</pre></div>
+<table class="tbl rise" style="margin-top:10px">
+  <tr><th>Issue</th><th>Label</th><th>Required sections</th><th>Result</th></tr>
+  <tr class="rise"><td>#41 Spec: Order fulfillment status</td><td><span class="lbl spec">spec</span></td><td class="c-dim">n/a</td><td><span class="pill dim">not collected</span></td></tr>
+  <tr class="rise"><td>#42 Fulfillment status badge</td><td><span class="lbl rfa">ready-for-agent</span></td><td class="ok">✓ ✓</td><td><span class="pill green">in Pool</span></td></tr>
+  <tr class="rise"><td>#43 Delivery timeline</td><td><span class="lbl rfa">ready-for-agent</span></td><td class="ok">✓ ✓</td><td><span class="pill green">in Pool</span></td></tr>
+  <tr class="rise"><td>#44 Filter by status</td><td><span class="lbl rfa">ready-for-agent</span></td><td class="ok">✓ ✓</td><td><span class="pill green">in Pool</span></td></tr>
+  <tr class="rise"><td>#45 Late alerts</td><td><span class="lbl ni">needs-info</span></td><td class="c-dim">n/a</td><td><span class="pill dim">not collected</span></td></tr>
+</table>
+<div class="note rise" style="margin-top:10px">Discriminator: even a labeled issue is skipped unless it has <b>What to build</b> and <b>Acceptance criteria</b>, so a half-written ticket can't slip through.</div>`
+},
+{
+  ico: "🎯", w: "a", title: "Declare the Active issue",
+  lede: "The agent picks exactly one issue and announces it before doing anything else.",
+  what: [
+    "Picks by priority: critical bugs → dev infrastructure → tracer bullets → polish → refactors.",
+    "Skips tickets whose blockers aren't closed yet.",
+    "Emits a [[Working marker]] such as <code>&lt;working issue=42&gt;</code>. The [[Dashboard]] lights up the row and starts its timer. The first marker binds the whole Iteration."
+  ],
+  why: "One issue per Iteration keeps the blast radius small and makes every minute of work attributable to a specific ticket.",
+  ex: `
+<div class="g2">
+  <div class="col">
+    <div class="lab rise">Priority order (from PROMPT.md)</div>
+    <div class="ladder">
+      <div class="rise"><b>1</b>Critical bugfixes <span class="c-dim">→ /diagnosing-bugs</span></div>
+      <div class="rise"><b>2</b>Development infrastructure</div>
+      <div class="hit rise"><b>3</b>Tracer bullets for new features <span class="pill violet" style="margin-left:auto">#42</span></div>
+      <div class="rise"><b>4</b>Polish and quick wins</div>
+      <div class="rise"><b>5</b>Refactors <span class="c-dim">→ /codebase-design</span></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="lab rise">Blockers</div>
+    <div class="note rise">#43 blocked by #42 · #44 blocked by #42<br>→ only <b>#42</b> is selectable right now</div>
+    <div class="lab rise" style="margin-top:6px">Working marker</div>
+    <div class="rise"><span class="marker">&lt;working issue=42&gt;</span></div>
+    <table class="q rise" style="font-family:var(--mono);font-size:12px;margin-top:6px">
+      <tr class="arow"><td>#42</td><td>Fulfillment status badge</td><td><span class="stt active">active</span></td><td>00:02</td></tr>
+      <tr><td>#43</td><td>Delivery timeline</td><td><span class="stt queued">queued</span></td><td></td></tr>
+    </table>
+  </div>
+</div>`
+},
+{
+  ico: "🧠", w: "a", title: "Recover the context",
+  lede: "A fresh agent rebuilds its understanding from the repo, not from memory.",
+  what: [
+    "The agent has <b>no memory</b> of earlier Iterations, on purpose. This is the [[Memento Model]].",
+    "It reads <code>AGENTS.md</code>, <code>CONTEXT.md</code>, relevant ADRs, the issue and its comments, and recent commits.",
+    "Before a non-trivial plan, it stress-tests the plan against the domain docs."
+  ],
+  why: "No drift, no stale assumptions, no ever-growing conversation. Each attempt starts sharp, inside the [[Smart Zone]].",
+  ex: `
+<div class="g2">
+  <div class="col">
+    <div class="lab rise">What the agent reads</div>
+    <div class="files">
+      <div class="rise"><span>PROMPT.md</span><span>✓ how to behave</span></div>
+      <div class="rise"><span>AGENTS.md</span><span>✓ feedback loop commands</span></div>
+      <div class="rise"><span>CONTEXT.md</span><span>✓ "Fulfillment status"</span></div>
+      <div class="rise"><span>docs/adr/0007-…</span><span>✓ derive at read time</span></div>
+      <div class="rise"><span>Issue #42 + comments</span><span>✓ acceptance criteria</span></div>
+      <div class="rise"><span>git log -5</span><span>✓ what's already done</span></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="lab rise">Context fill after reading</div>
+    <div class="gauge rise"><i style="width:18%"></i><span class="cue" style="left:50%"></span></div>
+    <div class="cite rise">18% · well inside the Smart Zone (ceiling cue at 50%)</div>
+    <div class="note rise" style="margin-top:10px"><b>What it does NOT get:</b> the chat transcript from Iteration 1, scratch notes, or a summary of "what we were thinking". If it matters, it must live in a commit, an issue, or a doc.</div>
+  </div>
+</div>`
+},
+{
+  ico: "🧪", w: "a", title: "Build a vertical slice",
+  lede: "Route to the right skill, then build one behavior at a time, test first.",
+  what: [
+    "Skill routing: <code>/diagnosing-bugs</code> for hard bugs, <code>/prototype</code> for uncertain designs, <code>/tdd</code> for implementation, <code>/codebase-design</code> for refactors.",
+    "<code>/tdd</code>: one failing test → minimal code → green → next behavior. Never all the tests first.",
+    "Stays inside the area the issue touches; no grand tour of the codebase."
+  ],
+  why: "Test-first vertical slices produce small, proven increments, and the tests become the safety net for every later Iteration.",
+  ex: `
+<div class="g2">
+  <div class="col">
+    <div class="lab rise">Skill routing</div>
+    <table class="tbl rise">
+      <tr><th>Task type</th><th>Skill</th></tr>
+      <tr><td>Hard bug</td><td><code>/diagnosing-bugs</code></td></tr>
+      <tr><td>Uncertain state or UI</td><td><code>/prototype</code> then <code>/tdd</code></td></tr>
+      <tr style="background:rgba(139,92,246,.12)"><td><b>Tracer bullet (#42)</b></td><td><code>/tdd</code></td></tr>
+      <tr><td>Refactor</td><td><code>/codebase-design</code> then <code>/tdd</code></td></tr>
+    </table>
+  </div>
+  <div class="col">
+    <div class="lab rise">/tdd cycle on #42</div>
+    <div class="tdd">
+      <div class="r rise">✗ RED · deriveFulfillmentStatus › 2 of 3 lines delivered → "Partially delivered"</div>
+      <div class="g rise">✓ GREEN · minimal deriveFulfillmentStatus()</div>
+      <div class="r rise">✗ RED · no deliveries → "Pending"</div>
+      <div class="g rise">✓ GREEN</div>
+      <div class="r rise">✗ RED · Orders list renders a badge per order</div>
+      <div class="g rise">✓ GREEN · OrderStatusBadge wired into list</div>
+      <div class="f rise">↻ REFACTOR · tidy, tests stay green</div>
+    </div>
+  </div>
+</div>`
+},
+{
+  ico: "✅", w: "a", title: "Run feedback loops",
+  lede: "Prove it works using the repository's own checks, the same ones a human would run.",
+  what: [
+    "Runs the [[Feedback loops]] from <code>AGENTS.md</code> that the change touched: tests, type checks, lint, build.",
+    "Checks every acceptance criterion on the issue.",
+    "Anything fails or a criterion is unmet? Back to building. No commit until it's green."
+  ],
+  why: "Stack-agnostic quality gates: git-loopy doesn't care if you use npm, pytest, or Maven. It uses your definition of done.",
+  ex: `
+<div class="g2">
+  <div class="col">
+    <div class="file rise"><div class="file-h">AGENTS.md · Feedback loops</div><pre>| Loop       | Command          |
+|------------|------------------|
+| Tests      | npm test         |
+| Lint       | npm run lint     |
+| Build      | npm run build    |</pre></div>
+    <div class="terminal rise"><div class="th"><i></i><i></i><i></i><span>agent shell</span></div><pre><span class="c-dim">$</span> npm test        <span class="c-g">✓ 48 passed</span>
+<span class="c-dim">$</span> npm run lint    <span class="c-g">✓ 0 problems</span>
+<span class="c-dim">$</span> npm run build   <span class="c-g">✓ built</span></pre></div>
+  </div>
+  <div class="col">
+    <div class="lab rise">Acceptance criteria · #42</div>
+    <div class="review">
+      <div class="rise"><span class="ic ok">☑</span>2 of 3 lines delivered shows "Partially delivered"</div>
+      <div class="rise"><span class="ic ok">☑</span>No deliveries shows "Pending"</div>
+      <div class="rise"><span class="ic ok">☑</span>All lines delivered shows "Delivered"</div>
+    </div>
+    <div class="note rise">Not met? The agent loops back to <b>Build</b>. It doesn't get to declare victory early.</div>
+  </div>
+</div>`
+},
+{
+  ico: "📝", w: "a", title: "Commit & close",
+  lede: "Persist the work with a traceable commit and close the issue, verified.",
+  what: [
+    "Commits with a closing keyword (<code>Closes #42</code>) plus key decisions, files changed, and follow-ups.",
+    "Runs the FINAL SEQUENCE: re-fetch state → <code>gh issue close</code> with a summary comment → verify it reads <code>CLOSED</code>.",
+    "Backstop: if the agent forgets, the [[Orchestrator]] closes issues referenced by <code>Closes/Fixes/Resolves #N</code>, but <b>only</b> if they were in this Iteration's Pool.",
+    "Partial work uses <code>Refs #N</code> so nothing closes early."
+  ],
+  why: "Every change is traceable from ticket → commit → closure comment, and the runner's auto-close backstop only touches issues from this Iteration's Pool.",
+  ex: `
+<div class="g2">
+  <div class="terminal rise"><div class="th"><i></i><i></i><i></i><span>commit a1c9e2f</span></div><pre><b>feat(orders): fulfillment status badge on Orders list</b>
+
+<span class="c-g">Closes #42</span>
+
+Decisions: status derived at read time (ADR-0007);
+  "Partially delivered" when some lines delivered.
+Files: api/src/routes/order.ts,
+  frontend/…/OrderStatusBadge.tsx, tests
+Follow-ups: #43 can reuse deriveFulfillmentStatus()</pre></div>
+  <div class="col">
+    <div class="lab rise">FINAL SEQUENCE</div>
+    <div class="seq">
+      <div class="rise"><span><code>gh issue view 42</code> → still open, still ready-for-agent</span></div>
+      <div class="rise"><span><code>gh issue close 42 --comment "Implemented in a1c9e2f…"</code></span></div>
+      <div class="rise"><span><code>gh issue view 42</code> → <span class="ok">CLOSED</span> ✓</span></div>
+    </div>
+    <div class="note rise"><b>Backstop:</b> the Orchestrator scans new commits for close keywords, allow-listed to this Pool. The runner never closes or merges pull requests.</div>
+  </div>
+</div>`
+},
+{
+  ico: "📊", w: "o", title: "Checkpoint, push & account",
+  lede: "The Orchestrator makes sure nothing is lost, everything reaches the remote, and progress is measured.",
+  what: [
+    "Leftover uncommitted changes? It saves them in a [[Checkpoint]] commit, which never closes an issue and never counts as progress.",
+    "Pushes new commits to the remote so work doesn't sit stranded on one machine. Push failures are reported as warnings.",
+    "Progress = an agent commit or a closure. Neither? Record a [[Strike]]. 3 consecutive Strikes abort the Run (exit 1).",
+    "Updates the Queue and Summary, then the next Iteration starts fresh."
+  ],
+  why: "Durability plus a stuck-detector: leftover work is saved and pushed, and a stuck loop stops instead of spinning.",
+  ex: `
+<div class="g2">
+  <div class="col">
+    <div class="lab rise">End-of-Iteration checks</div>
+    <div class="review">
+      <div class="rise"><span class="ic c-b">?</span><span><b>Worktree dirty?</b> No → no Checkpoint needed <span class="c-dim">(Iteration 2 will need one)</span></span></div>
+      <div class="rise"><span class="ic c-b">?</span><span><b>New commits?</b> Yes → <code>git push</code> <span class="ok">✓</span></span></div>
+      <div class="rise"><span class="ic c-b">?</span><span><b>Progress?</b> Agent commit + closure → <span class="ok">yes</span>, Strikes stay 0/3</span></div>
+    </div>
+  </div>
+  <div class="col">
+    <div class="lab rise">Summary after Iteration 1</div>
+    <div class="sum rise" style="grid-template-columns:repeat(3,1fr)">
+      <div><small>COMMITS</small><b>1</b></div><div><small>CLOSURES</small><b>1</b></div><div><small>STRIKES</small><b>0/3</b></div>
+      <div><small>CHECKPOINTS</small><b>0</b></div><div><small>SKILLS</small><b>/tdd</b></div><div><small>NEXT</small><b>Iter 2</b></div>
+    </div>
+    <div class="note rise" style="margin-top:10px">Then the cycle restarts at <b>Collect the Pool</b> with a brand-new agent. #43 and #44 are now unblocked.</div>
+  </div>
+</div>
+<button class="drill rise" data-go="run">Watch a full Run →</button>`
+}
+];
+
+const SIM_ROWS = {
+  42: "Fulfillment status badge on Orders list",
+  43: "Delivery timeline on Order detail",
+  44: "Filter Orders by fulfillment status"
+};
+
+const SCRIPT = [
+  { nar: "<b>Iteration 1.</b> The Orchestrator collects the Pool: three <code>ready-for-agent</code> issues. A brand-new agent session starts.", fx: s => { s.iter = 1; s.ctx = 4; }, log: ["orch", "collect · 3 issues in Pool (#42 #43 #44) · fresh agent session"], secs: 6 },
+  { log: ["agent", "#43 and #44 are blocked by #42 → selecting #42 (tracer bullet)"], ctx: 9, secs: 25 },
+  { nar: "The agent emits its <b>Working marker</b>. The Dashboard lights up #42 and starts its timer.", log: ["mark", "<working issue=42>"], fx: s => activate(s, 42), secs: 2 },
+  { log: ["agent", "reading AGENTS.md · CONTEXT.md · ADR-0007 · issue #42 · last 5 commits"], ctx: 18, secs: 40 },
+  { nar: "It builds the slice test-first with <b>/tdd</b>: red, green, repeat.", log: ["skill", "/tdd ▸ RED   deriveFulfillmentStatus › 2 of 3 lines → \"Partially delivered\""], ctx: 24, secs: 60 },
+  { log: ["skill", "/tdd ▸ GREEN deriveFulfillmentStatus()"], ctx: 28, secs: 90 },
+  { log: ["skill", "/tdd ▸ RED → GREEN  Orders list renders a status badge per order"], ctx: 35, secs: 150 },
+  { nar: "Before committing, it runs the repo's own <b>feedback loops</b> from AGENTS.md.", log: ["tool", "npm test ✓  ·  npm run lint ✓  ·  npm run build ✓"], ctx: 38, secs: 70 },
+  { log: ["git", "commit a1c9e2f  feat(orders): fulfillment status badge · Closes #42"], fx: s => { s.commits++; }, secs: 8 },
+  { nar: "It closes #42 and verifies it reads <b>CLOSED</b>. The Orchestrator pushes and records progress, so Strikes stay at 0.", log: ["gh", "gh issue close 42 → state CLOSED ✓"], fx: s => closeRow(s, 42), secs: 6 },
+  { log: ["orch", "worktree clean (no Checkpoint) · git push ✓ · progress ✓ · strikes 0/3"], fx: s => endIter(s, "closed", "#42 closed"), secs: 4 },
+
+  { nar: "<b>Iteration 2.</b> Brand-new context. #42 is closed, so #43 and #44 are unblocked.", fx: s => { s.iter = 2; s.ctx = 4; }, log: ["orch", "collect · 2 issues in Pool (#43 #44) · fresh agent session"], secs: 6 },
+  { log: ["mark", "<working issue=43>"], fx: s => activate(s, 43), ctx: 8, secs: 20 },
+  { log: ["agent", "reading issue #43 · recent commits (a1c9e2f) · ADR-0007"], ctx: 17, secs: 40 },
+  { log: ["skill", "/tdd ▸ RED → GREEN  timeline lists each line's deliveries by date"], ctx: 31, secs: 180 },
+  { log: ["git", "commit b7d0f41  feat(orders): delivery timeline data · Refs #43"], fx: s => { s.commits++; }, ctx: 36, secs: 10 },
+  { log: ["agent", "building timeline UI… session ends before it is finished"], ctx: 46, secs: 200 },
+  { nar: "The agent stopped with uncommitted UI work. The Orchestrator saves it in a <b>Checkpoint</b> commit and pushes, so nothing is lost and nothing closes early.", log: ["orch", "worktree dirty → Checkpoint c3e88aa (no close keyword) · git push ✓"], fx: s => { s.checkpoints++; }, secs: 5 },
+  { log: ["orch", "progress ✓ (agent commit b7d0f41) · #43 advanced · strikes 0/3"], fx: s => endIter(s, "advanced", "#43 advanced + Checkpoint"), secs: 3 },
+
+  { nar: "<b>Iteration 3.</b> A fresh agent resumes #43 from the commits and Checkpoint, not from memory.", fx: s => { s.iter = 3; s.ctx = 4; }, log: ["orch", "collect · 2 issues in Pool (#43 #44) · fresh agent session"], secs: 6 },
+  { log: ["mark", "<working issue=43>"], fx: s => activate(s, 43), ctx: 8, secs: 15 },
+  { log: ["agent", "reading recent commits: b7d0f41, c3e88aa (Checkpoint) · issue #43"], ctx: 20, secs: 35 },
+  { log: ["skill", "/tdd ▸ RED → GREEN  Order detail shows the delivery timeline"], ctx: 33, secs: 140 },
+  { log: ["tool", "npm test ✓  ·  npm run lint ✓  ·  npm run build ✓"], ctx: 36, secs: 70 },
+  { log: ["git", "commit d41f0b3  feat(orders): delivery timeline on Order detail · Closes #43"], fx: s => { s.commits++; }, secs: 8 },
+  { log: ["gh", "gh issue close 43 → state CLOSED ✓"], fx: s => closeRow(s, 43), secs: 6 },
+  { log: ["orch", "worktree clean · git push ✓ · progress ✓ · strikes 0/3"], fx: s => endIter(s, "closed", "#43 closed"), secs: 4 },
+
+  { nar: "<b>Iteration 4.</b> The agent picks #44 but discovers the test seed data has no delivered orders.", fx: s => { s.iter = 4; s.ctx = 4; }, log: ["orch", "collect · 1 issue in Pool (#44) · fresh agent session"], secs: 6 },
+  { log: ["mark", "<working issue=44>"], fx: s => activate(s, 44), ctx: 8, secs: 15 },
+  { log: ["skill", "/tdd ▸ RED  filter \"Delivered\" returns only delivered orders"], ctx: 19, secs: 60 },
+  { log: ["warn", "npm test ✗  seed fixtures contain no delivered orders, cannot reach GREEN"], ctx: 30, secs: 120 },
+  { nar: "It leaves one useful issue comment for whoever comes next. Comments are durable; its memory is not.", log: ["gh", "gh issue comment 44 → \"Blocker: seed fixtures lack delivered orders; add one first.\""], ctx: 33, secs: 20 },
+  { nar: "No agent commit and no closure means <b>no meaningful progress</b>. The Orchestrator records <b>Strike 1 of 3</b>.", log: ["warn", "no agent commit · no closure → Strike 1/3"], fx: s => { s.strikes = 1; endIter(s, "strike", "#44 Strike 1/3", "no-progress"); }, secs: 4 },
+
+  { nar: "<b>Iteration 5.</b> The next fresh agent reads the comment left behind, adds the fixture first, then finishes the filter.", fx: s => { s.iter = 5; s.ctx = 4; }, log: ["orch", "collect · 1 issue in Pool (#44) · fresh agent session"], secs: 6 },
+  { log: ["mark", "<working issue=44>"], fx: s => activate(s, 44), ctx: 8, secs: 12 },
+  { log: ["agent", "reading issue #44 comments: \"Blocker: seed fixtures lack delivered orders…\""], ctx: 16, secs: 30 },
+  { log: ["skill", "/tdd ▸ add delivered-order fixture · RED → GREEN  filter by fulfillment status"], ctx: 34, secs: 160 },
+  { log: ["tool", "npm test ✓  ·  npm run lint ✓  ·  npm run build ✓"], ctx: 37, secs: 70 },
+  { log: ["git", "commit e92ab10  feat(orders): filter Orders by fulfillment status · Closes #44"], fx: s => { s.commits++; }, secs: 8 },
+  { log: ["gh", "gh issue close 44 → state CLOSED ✓"], fx: s => closeRow(s, 44), secs: 6 },
+  { nar: "Progress again, so the Strike counter <b>resets to 0</b>.", log: ["orch", "git push ✓ · progress ✓ · strikes reset 0/3"], fx: s => { s.strikes = 0; endIter(s, "closed", "#44 closed"); }, secs: 4 },
+
+  { nar: "<b>Iteration 6.</b> The Pool is empty, so the Run ends cleanly with <b>exit 0</b> and hands the result back to the loop engineer for review.", fx: s => { s.iter = 6; s.ctx = 0; }, log: ["orch", "collect · 0 issues in Pool"], secs: 4 },
+  { log: ["orch", "Run complete · exit 0 · 3 closed · 4 agent commits · 1 Checkpoint · 1 Strike (recovered)"], fx: s => { s.done = true; s.timeline.push({ n: 6, cls: "exit", txt: "Pool empty · exit 0" }); }, secs: 1 }
+];
+
+const GUARDS = [
+  { i: "🚪", t: "Human-controlled gate", w: "BEFORE", p: "Only issues a human labeled ready-for-agent, with What to build + Acceptance criteria, ever enter the Pool.", m: "The Orchestrator's discriminator drops any labeled issue missing the required sections. Anything needing a decision stays labeled needs-info or ready-for-human." },
+  { i: "☝️", t: "One issue per Iteration", w: "DURING", p: "The agent works exactly one Active issue, declared up front with a Working marker.", m: "The first valid marker binds the Iteration; later conflicting markers can't reassign it. Small blast radius, clear attribution." },
+  { i: "🧠", t: "Fresh context every time", w: "DURING", p: "Each Iteration is a new agent session, so it starts inside the Smart Zone instead of drifting through one long conversation.", m: "State travels only through reviewable artifacts (commits, issues, CONTEXT.md, ADRs), never through an opaque, growing conversation." },
+  { i: "✅", t: "Your own feedback loops", w: "DURING", p: "Tests, type checks, lint, and build from AGENTS.md run before every commit.", m: "Stack-agnostic: git-loopy uses your repo's definition of done, the same commands a human contributor runs." },
+  { i: "🎯", t: "Allow-listed auto-close", w: "AFTER", p: "The close backstop only acts on issues that were in this Iteration's Pool.", m: "A stale or mistyped 'Closes #N' in a commit won't make the runner close an unrelated issue. The backstop only acts on issues, never on pull requests." },
+  { i: "💾", t: "Checkpoints", w: "AFTER", p: "Leftover uncommitted work is saved in a runner-authored commit.", m: "Checkpoints never contain a close keyword and never count as progress, so they don't hide a stuck agent from the Strike counter." },
+  { i: "☁️", t: "Auto-push", w: "AFTER", p: "New commits are pushed to the remote at the end of every Iteration.", m: "Work doesn't pile up on one machine. Push failures are reported as warnings rather than stopping the Run, so local-only repos still work." },
+  { i: "⚠️", t: "Strikes", w: "AFTER", p: "Consecutive no-progress Iterations (default 3) abort the Run with exit 1.", m: "Progress means an agent commit or a closure. This is the built-in 'get a human' valve: a stuck loop stops instead of spinning and burning budget." },
+  { i: "🔢", t: "Iteration cap", w: "RUN", p: "git-loopy 10 stops after at most 10 Iterations, even if work remains.", m: "A simple ceiling for time and spend. Omit it (or pass 0) for unlimited." },
+  { i: "🙅", t: "Human-only skills stay out", w: "RUN", p: "Planning and approval skills (/triage, /to-spec, /grill-*, /implement) are kept out of the autonomous loop.", m: "Most are flagged human-only so the agent can't call them, and the loop's prompt excludes the rest. The agent is instructed not to relabel issues or edit the parent spec, and a human, not the agent, judges the result." },
+  { i: "🔀", t: "PRs advanced, never merged", w: "RUN", p: "In PR mode the agent pushes to the PR branch; a human merges.", m: "Progress on a PR is detected by its head SHA moving. The runner never merges or closes PRs, and the agent is instructed not to either." },
+  { i: "🔐", t: "Tool permissions you control", w: "RUN", p: "By default the agent may use any tool, like a developer at the keyboard. Opt-in deny lists block specific named tools and skills.", m: "Use --deny-tool / --deny-skill (or GIT_LOOPY_DENY_TOOLS / GIT_LOOPY_DENY_SKILLS). Every permission decision is written to the Run's event log. We recommend running git-loopy in an isolated environment such as a dev container, Codespace, or VM. A per-Iteration OS sandbox has been designed and is waiting on upstream SDK support." },
+  { i: "📜", t: "Full audit trail", w: "RUN", p: "Every event is written to a replayable JSONL log plus a per-Iteration rollup.", m: "Optional OpenTelemetry tracing (Python runner) exports the full SDK and wrapper span tree to your observability stack." }
+];
+
+const NS = "http://www.w3.org/2000/svg";
+const PI = Math.PI, A = 430, CX = 500, CY = 215;
+const TABS = ["loop", "iteration", "run", "guardrails", "parallel", "concepts"];
+let cur = 0, curSub = 0, curTab = "loop", talkOpen = false;
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function S(tag, attrs, parent, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function L(t) { const s = Math.sin(t), c = Math.cos(t), d = 1 + s * s; return [CX + A * c / d, CY + A * s * c / d]; }
+function pd(t0, t1, n) {
+  let d = "";
+  for (let i = 0; i <= n; i++) { const p = L(t0 + (t1 - t0) * i / n); d += (i ? "L" : "M") + p[0].toFixed(1) + "," + p[1].toFixed(1); }
+  return d;
+}
+function fmt(s) { return s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, t, l) => `<span class="gl" data-term="${t}">${l || t}</span>`); }
+function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+function stagger(root) { root.querySelectorAll(".rise").forEach((e, k) => e.style.setProperty("--d", Math.min(k * 55, 1400) + "ms")); }
+function setHash(h) { history.replaceState(null, "", "#" + h); }
+
+/* ---------- loop map ---------- */
+function buildMap() {
+  const svg = document.getElementById("loopmap");
+  svg.setAttribute("viewBox", "-150 -24 1300 452");
+  const defs = S("defs", {}, svg);
+  const f = S("filter", { id: "glow", x: "-30%", y: "-30%", width: "160%", height: "160%" }, defs);
+  S("feGaussianBlur", { stdDeviation: "7" }, f);
+  const gl = S("linearGradient", { id: "gL", x1: "0", x2: "1" }, defs);
+  S("stop", { offset: "0", "stop-color": "#38bdf8" }, gl); S("stop", { offset: "1", "stop-color": "#4ea1ff" }, gl);
+  const gr = S("linearGradient", { id: "gR", x1: "0", x2: "1" }, defs);
+  S("stop", { offset: "0", "stop-color": "#8b5cf6" }, gr); S("stop", { offset: "1", "stop-color": "#c084fc" }, gr);
+
+  S("text", { x: 262, y: 206, class: "lobe-t", fill: "#4ea1ff" }, svg, "PLAN");
+  S("text", { x: 262, y: 225, class: "lobe-s" }, svg, "human-led · durable context");
+  S("text", { x: 738, y: 206, class: "lobe-t", fill: "#a78bfa" }, svg, "EXECUTE");
+  S("text", { x: 738, y: 225, class: "lobe-s" }, svg, "autonomous · one issue per Iteration");
+
+  const left = pd(PI / 2, 1.5 * PI, 180), right = pd(1.5 * PI, 2.5 * PI, 180);
+  S("path", { d: left, stroke: "#4ea1ff", "stroke-width": 18, fill: "none", opacity: .22, filter: "url(#glow)" }, svg);
+  S("path", { d: right, stroke: "#8b5cf6", "stroke-width": 18, fill: "none", opacity: .3, filter: "url(#glow)" }, svg);
+  S("path", { d: left, stroke: "url(#gL)", "stroke-width": 7, fill: "none", "stroke-linecap": "round" }, svg);
+  S("path", { d: right, stroke: "url(#gR)", "stroke-width": 7, fill: "none", "stroke-linecap": "round" }, svg);
+
+  [0.7, 0.87, 1.04, 1.22, 1.42, 1.59, 1.84, 2.15, 2.42].forEach(tt => {
+    const t = tt * PI, p = L(t), q = L(t + 0.01);
+    const ang = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / PI;
+    S("path", { d: "M-4,-5 L4,0 L-4,5", fill: "none", stroke: "#fff", "stroke-width": 2.2, "stroke-linecap": "round", "stroke-linejoin": "round", opacity: .8, transform: `translate(${p[0].toFixed(1)},${p[1].toFixed(1)}) rotate(${ang.toFixed(1)})` }, svg);
+  });
+
+  const full = pd(PI / 2, 2.5 * PI, 360);
+  for (let k = 0; k < (RM ? 0 : 6); k++) {
+    const c = S("circle", { r: 3.4, fill: "#fff", opacity: .9 }, svg);
+    S("animateMotion", { dur: "20s", repeatCount: "indefinite", begin: (-k * 20 / 6).toFixed(2) + "s", path: full }, c);
+  }
+
+  const pe = L(2.3 * PI);
+  S("circle", { cx: pe[0], cy: pe[1], r: 8, fill: "#0c1131", stroke: "#a78bfa", "stroke-width": 2.5 }, svg);
+  S("text", { x: pe[0] + 18, y: pe[1] + 26, class: "st-t", style: "font-size:13px" }, svg, "Run ends");
+  S("text", { x: pe[0] + 18, y: pe[1] + 42, class: "st-s" }, svg, "Pool empty · cap · Strikes");
+
+  STEPS.forEach((st, i) => {
+    const [x, y] = L(st.t * PI), col = PH[st.ph].c, r = st.big ? 31 : 22;
+    const g = S("g", { class: "st", tabindex: 0, role: "button", "aria-label": `Step ${st.n}: ${st.title}` }, svg);
+    g.style.setProperty("--pc", col);
+    if (st.ph === "gate") {
+      S("rect", { x: x - 33, y: y - 33, width: 66, height: 66, rx: 12, fill: col, "fill-opacity": .3, class: "halo", transform: `rotate(45 ${x} ${y})` }, g);
+      S("rect", { x: x - 22, y: y - 22, width: 44, height: 44, rx: 8, class: "node", stroke: col, transform: `rotate(45 ${x} ${y})` }, g);
+    } else {
+      S("circle", { cx: x, cy: y, r: r + 12, fill: col, "fill-opacity": .3, class: "halo" }, g);
+      S("circle", { cx: x, cy: y, r: r, class: "node", stroke: col }, g);
+    }
+    if (st.big && !RM) {
+      const ring = S("circle", { cx: x, cy: y, r: r + 8, fill: "none", stroke: col, "stroke-width": 2, "stroke-dasharray": "6 7", opacity: .85 }, g);
+      S("animateTransform", { attributeName: "transform", type: "rotate", from: `0 ${x} ${y}`, to: `360 ${x} ${y}`, dur: "7s", repeatCount: "indefinite" }, ring);
+    }
+    S("text", { x: x, y: y + 1, class: "num" }, g, String(st.n));
+    const lx = x + st.lab.dx, ly = y + st.lab.dy;
+    if (st.lead) S("line", { x1: x, y1: y + 34, x2: x, y2: ly - 18, stroke: col, "stroke-width": 1.5, "stroke-dasharray": "3 4", opacity: .75 }, g);
+    S("text", { x: lx, y: ly, class: "st-t", "text-anchor": st.lab.a }, g, st.title);
+    S("text", { x: lx, y: ly + 17, class: "st-s", "text-anchor": st.lab.a }, g, st.sub);
+    g.addEventListener("click", () => selectStep(i));
+    g.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); selectStep(i); } });
+  });
+}
+
+function selectStep(i) {
+  cur = (i + STEPS.length) % STEPS.length;
+  document.querySelectorAll("#loopmap .st").forEach((g, k) => g.classList.toggle("sel", k === cur));
+  renderStep(cur);
+  if (curTab === "loop") setHash("loop-" + (cur + 1));
+}
+
+function detailHTML(o) {
+  return `
+  <div class="d-head">
+    <div class="d-num ${o.diamond ? "diamond" : ""}" style="${o.numStyle || ""}"><span>${o.num}</span></div>
+    <div class="d-titles"><div class="d-phase">${o.phase}</div><h2>${o.title}</h2><p class="d-lede">${fmt(o.lede)}</p></div>
+    <div class="d-nav"><button data-nav="-1" aria-label="Previous">←</button><span>${o.pos}</span><button data-nav="1" aria-label="Next">→</button></div>
+  </div>
+  <div class="d-body">
+    <div class="d-left">
+      <h4>What happens</h4><ul>${o.what.map(w => `<li>${fmt(w)}</li>`).join("")}</ul>
+      <h4>Why it matters</h4><div class="why">${fmt(o.why)}</div>
+      ${o.owners ? `<h4>Who owns it</h4><div class="owners">${o.owners.map(w => `<span class="own ${w[0]}"><i>${OWN[w[0]]}</i>${w[1]} <small>· ${w[2]}</small></span>`).join("")}</div>` : ""}
+      ${o.skills ? `<h4>Skills &amp; tools</h4><div class="chips">${o.skills.map(s => `<span class="chip ${o.exec ? "p" : ""}">${s}</span>`).join("")}</div>` : ""}
+      ${o.io ? `<h4>In → Out</h4><div class="io"><div class="box"><small>Input</small>${o.io[0]}</div><div class="arr">➜</div><div class="box"><small>Output</small>${o.io[1]}</div></div>` : ""}
+      ${o.talk ? `<details class="talk" ${talkOpen ? "open" : ""}><summary>🎤 Presenter notes</summary><p>"${o.talk}"</p></details>` : ""}
+    </div>
+    <div class="d-right"><div class="ex-h">Example <span>· OctoCAT Supply (sample app): order fulfillment status</span></div>${fmt(o.ex)}</div>
+  </div>
+  <div class="d-foot">${o.prev ? `<button ${o.prev[0]}>← ${o.prev[1]}</button>` : "<span></span>"}${o.next ? `<button class="nx" ${o.next[0]}>${o.next[1]} →</button>` : ""}</div>`;
+}
+
+function renderStep(i) {
+  const st = STEPS[i], ph = PH[st.ph], d = document.getElementById("step-detail");
+  d.style.setProperty("--pc", ph.c);
+  d.innerHTML = detailHTML({ num: st.n, diamond: st.ph === "gate", phase: ph.name, title: st.title, lede: st.lede, pos: `${st.n} / ${STEPS.length}`, what: st.what, why: st.why, owners: st.owners, skills: st.skills, exec: st.ph === "exec", io: st.io, talk: st.talk, ex: st.ex,
+    prev: i > 0 ? ['data-nav="-1"', "Previous: " + STEPS[i - 1].title] : null,
+    next: i < STEPS.length - 1 ? ['data-nav="1"', "Next: " + STEPS[i + 1].title] : ['data-go="run"', "Next: Watch a Run"] });
+  stagger(d);
+}
+
+/* ---------- iteration drill-in ---------- */
+function buildPipe() {
+  const p = document.getElementById("pipe");
+  p.innerHTML = SUBS.map((s, i) => `<div class="ps" data-sub="${i}" tabindex="0" style="--pc:${s.w === "o" ? "#38bdf8" : "#a78bfa"}"><div class="ico">${s.ico}</div><div class="l">7.${i + 1}</div><div class="t">${s.title}</div><span class="w ${s.w}">${s.w === "o" ? "⚙️ Orchestrator" : "🤖 Agent"}</span></div>`).join("") + `<div class="pipe-loop">↺ next Iteration: brand-new agent, back to 7.1</div>`;
+  p.addEventListener("click", e => { const c = e.target.closest(".ps"); if (c) selectSub(+c.dataset.sub); });
+  p.addEventListener("keydown", e => { const c = e.target.closest(".ps"); if (c && e.key === "Enter") selectSub(+c.dataset.sub); });
+}
+function selectSub(i) {
+  curSub = (i + SUBS.length) % SUBS.length;
+  document.querySelectorAll("#pipe .ps").forEach((c, k) => c.classList.toggle("sel", k === curSub));
+  const s = SUBS[curSub], d = document.getElementById("sub-detail"), col = s.w === "o" ? "#38bdf8" : "#a78bfa";
+  d.style.setProperty("--pc", col);
+  d.innerHTML = detailHTML({ num: "7." + (curSub + 1), numStyle: "font-size:15px", phase: s.w === "o" ? "Orchestrator · runner bookkeeping" : "Agent · engineering work", title: s.title, lede: s.lede, pos: `${curSub + 1} / ${SUBS.length}`, what: s.what, why: s.why, ex: s.ex,
+    prev: curSub > 0 ? ['data-nav="-1"', "Previous: " + SUBS[curSub - 1].title] : ['data-go="loop-7"', "Back to the full loop"],
+    next: curSub < SUBS.length - 1 ? ['data-nav="1"', "Next: " + SUBS[curSub + 1].title] : ['data-go="run"', "Next: Watch a Run"] });
+  stagger(d);
+  if (curTab === "iteration") setHash("iteration-" + (curSub + 1));
+}
+
+/* ---------- run simulation ---------- */
+let tlCount = 0, simS, simI = 0, simTimer = null, simPlaying = false, simSpeed = 1, simPrevIter = 0;
+const TAG = { orch: "orch", agent: "agent", skill: "skill", tool: "tool", git: "git", gh: "gh", mark: "marker", warn: "warn" };
+function activate(s, n) { s.active = n; const r = s.rows[n]; r.st = "active"; r.it++; }
+function closeRow(s, n) { s.rows[n].st = "closed"; s.closures++; }
+function endIter(s, cls, txt, rowSt) {
+  if (s.active) { const r = s.rows[s.active]; if (r.st === "active") r.st = rowSt || "advanced"; }
+  s.active = null; s.timeline.push({ n: s.iter, cls, txt });
+}
+function hms(t) { const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60; return [h, m, s].map(v => String(v).padStart(2, "0")).join(":"); }
+function mmss(t) { return t ? String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0") : ""; }
+function setNarr(h) { document.getElementById("sim-nar").innerHTML = "<span>" + h + "</span>"; }
+
+function simReset() {
+  clearTimeout(simTimer); simPlaying = false; simI = 0; simPrevIter = 0; tlCount = 0;
+  simS = { iter: 0, strikes: 0, commits: 0, closures: 0, checkpoints: 0, ctx: 0, clock: 9 * 3600, active: null, done: false, timeline: [], rows: {} };
+  Object.keys(SIM_ROWS).forEach(k => simS.rows[k] = { t: SIM_ROWS[k], st: "queued", it: 0, time: 0 });
+  document.getElementById("dash-a").innerHTML = `<div class="ln k-tool" style="opacity:1;translate:0 0"><span class="ts">09:00:00</span><span class="tg">ready</span><span class="tx">$ git-loopy 10  (press Play)</span></div>`;
+  setNarr("Press <b>Play</b> to watch git-loopy work the OctoCAT Supply Pool, or <b>Step</b> through one event at a time.");
+  simRender(); updPlay();
+}
+function addLog(k, t) {
+  const a = document.getElementById("dash-a");
+  if (simS.iter !== simPrevIter && simS.iter) {
+    simPrevIter = simS.iter;
+    const sep = document.createElement("div");
+    sep.style.cssText = "color:#6b7299;font-size:11px;margin:6px 0 2px;border-top:1px dashed #1b2050;padding-top:4px";
+    sep.textContent = "── Iteration " + simS.iter + " · fresh agent session ──";
+    a.appendChild(sep);
+  }
+  const d = document.createElement("div");
+  d.className = "ln k-" + k;
+  d.innerHTML = `<span class="ts">${hms(simS.clock)}</span><span class="tg">${TAG[k]}</span><span class="tx">${esc(t)}</span>`;
+  a.appendChild(d); a.scrollTop = a.scrollHeight;
+}
+function simStep() {
+  if (simI >= SCRIPT.length) return false;
+  const ev = SCRIPT[simI++];
+  if (ev.fx) ev.fx(simS);
+  if (ev.ctx != null) simS.ctx = ev.ctx;
+  const secs = ev.secs || 5;
+  simS.clock += secs;
+  if (simS.active) simS.rows[simS.active].time += secs;
+  if (ev.nar) setNarr(ev.nar);
+  if (ev.log) addLog(ev.log[0], ev.log[1]);
+  simRender();
+  return true;
+}
+function simRender() {
+  const s = simS, ctxCol = s.ctx >= 50 ? "#f87171" : s.ctx >= 40 ? "#fbbf24" : "#34d399";
+  document.getElementById("dash-h").innerHTML = `<span class="br">git-loopy</span><span>run <b>7f3a2c</b></span><span>Iteration <b>${s.iter || "–"}</b> / 10</span><span>Strikes <b style="color:${s.strikes ? "#f87171" : "#34d399"}">${s.strikes}/3</b></span><span class="ctx">Context fill <span class="gauge"><i style="width:${s.ctx}%;background:${ctxCol}"></i><span class="cue" style="left:50%"></span></span><b>${s.ctx}%</b></span>`;
+  document.getElementById("dash-q").innerHTML = `<tr><th>Issue</th><th>Title</th><th>Status</th><th>Iter.</th><th>Active</th></tr>` +
+    Object.keys(s.rows).map(k => { const r = s.rows[k]; return `<tr class="${+k === s.active ? "arow" : ""}"><td>#${k}</td><td>${r.t}</td><td><span class="stt ${r.st}">${r.st}</span></td><td>${r.it || ""}</td><td>${mmss(r.time)}</td></tr>`; }).join("");
+  document.getElementById("dash-s").innerHTML = [["ITERATIONS", s.iter], ["AGENT COMMITS", s.commits], ["CLOSURES", s.closures], ["CHECKPOINTS", s.checkpoints], ["STRIKES", s.strikes + "/3", s.strikes ? "bad" : ""]].map(x => `<div class="${x[2] || ""}"><small>${x[0]}</small><b>${x[1]}</b></div>`).join("");
+  document.getElementById("sim-tl").innerHTML = s.timeline.length ? s.timeline.map((t, k) => `<div class="itc ${t.cls}${k >= tlCount ? " rise" : ""}"><small>ITER ${t.n}</small><b>${t.txt}</b></div>`).join("") : `<div class="c-dim" style="font-size:13px">Outcomes appear here as each Iteration ends.</div>`;
+  tlCount = s.timeline.length;
+  document.getElementById("sim-done").classList.toggle("on", s.done);
+}
+function updPlay() {
+  const b = document.getElementById("sim-play");
+  b.textContent = simPlaying ? "❚❚ Pause" : (simS && simS.done ? "↺ Replay" : (simI ? "▶ Resume" : "▶ Play"));
+}
+function simLoop() {
+  if (!simPlaying) return;
+  const ok = simStep();
+  if (!ok || simS.done) { simPlaying = false; updPlay(); return; }
+  const ev = SCRIPT[simI - 1];
+  simTimer = setTimeout(simLoop, (ev.nar ? 2800 : 1250) / simSpeed);
+}
+function simToggle() {
+  if (simS.done) simReset();
+  simPlaying = !simPlaying; updPlay();
+  if (simPlaying) simLoop(); else clearTimeout(simTimer);
+}
+function simManualStep() {
+  if (simS.done) return;
+  if (simPlaying) { simPlaying = false; clearTimeout(simTimer); }
+  simStep(); updPlay();
+}
+
+/* ---------- guardrails ---------- */
+function buildGuards() {
+  const g = document.getElementById("gr-grid");
+  g.innerHTML = GUARDS.map(x => `<div class="gr" tabindex="0"><span class="tagw">${x.w}</span><div class="gi">${x.i}</div><h3>${x.t}</h3><p>${x.p}</p><div class="more">${x.m}</div></div>`).join("");
+  g.addEventListener("click", e => { const c = e.target.closest(".gr"); if (c) c.classList.toggle("open"); });
+  g.addEventListener("keydown", e => { const c = e.target.closest(".gr"); if (c && e.key === "Enter") c.classList.toggle("open"); });
+}
+
+/* ---------- tabs, navigation, tooltips ---------- */
+function showTab(name, noHash) {
+  TABS.forEach(t => {
+    document.getElementById("tab-" + t).classList.toggle("active", t === name);
+    document.querySelector(`.tabs button[data-tab="${t}"]`).classList.toggle("active", t === name);
+  });
+  curTab = name;
+  if (!noHash) setHash(name === "loop" ? "loop-" + (cur + 1) : name === "iteration" ? "iteration-" + (curSub + 1) : name);
+  window.scrollTo({ top: 0 });
+}
+function go(target) {
+  if (target.startsWith("loop-")) { showTab("loop"); selectStep(+target.slice(5) - 1); }
+  else if (target.startsWith("iteration-")) { showTab("iteration"); selectSub(+target.slice(10) - 1); }
+  else if (TABS.includes(target)) showTab(target);
+}
+function toggleFs() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen();
+}
+
+function setPresenter(on) {
+  document.body.classList.toggle("presenter", on);
+  document.getElementById("hint").innerHTML = on
+    ? "<b>Presenter mode</b> · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>1</kbd>–<kbd>6</kbd> views · <kbd>T</kbd> notes · <kbd>F</kbd> full screen · <kbd>P</kbd> exit"
+    : "<kbd>←</kbd> <kbd>→</kbd> step · <kbd>1</kbd>–<kbd>6</kbd> views · <kbd>F</kbd> full screen";
+}
+function buildGloss() {
+  document.getElementById("gloss").innerHTML = Object.keys(GLOSS).sort((a, b) => a.localeCompare(b)).map(k => `<div><b>${k}</b>${esc(GLOSS[k])}</div>`).join("");
+}
+function showTipFor(el) {
+  const def = GLOSS[el.dataset.term]; if (!def) return;
+  tip.innerHTML = `<b>${el.dataset.term}</b>${esc(def)}`; tip.classList.add("on");
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = Math.min(Math.max(8, r.left), innerWidth - w - 8), y = r.bottom + 8;
+  if (y + h > innerHeight - 8) y = r.top - h - 8;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+}
+
+document.addEventListener("click", e => {
+  const gt = e.target.closest(".gl");
+  if (gt) { showTipFor(gt); return; } else tip.classList.remove("on");
+  const t = e.target.closest("[data-tab]"); if (t) { showTab(t.dataset.tab); return; }
+  const g = e.target.closest("[data-go]"); if (g) { go(g.dataset.go); return; }
+  const n = e.target.closest("[data-nav]");
+  if (n) { const d = +n.dataset.nav; if (curTab === "loop") selectStep(cur + d); else selectSub(curSub + d); }
+});
+document.addEventListener("toggle", e => { if (e.target.matches && e.target.matches("details.talk")) talkOpen = e.target.open; }, true);
+
+document.addEventListener("keydown", e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.key >= "1" && e.key <= "6") { showTab(TABS[+e.key - 1]); return; }
+  if (e.key === "f" || e.key === "F") { toggleFs(); return; }
+  if (e.key === "p" || e.key === "P") { setPresenter(!document.body.classList.contains("presenter")); return; }
+  if ((e.key === "t" || e.key === "T") && document.body.classList.contains("presenter")) { const d = document.querySelector(".tab.active details.talk"); if (d) d.open = !d.open; return; }
+  if (curTab === "loop" || curTab === "iteration") {
+    const sel = curTab === "loop" ? (i => selectStep(i)) : (i => selectSub(i));
+    const c = curTab === "loop" ? cur : curSub;
+    if (e.key === "ArrowRight") { e.preventDefault(); sel(c + 1); }
+    if (e.key === "ArrowLeft") { e.preventDefault(); sel(c - 1); }
+  } else if (curTab === "run") {
+    if (e.key === " " && e.target.tagName !== "BUTTON") { e.preventDefault(); simToggle(); }
+    if (e.key === "ArrowRight") { e.preventDefault(); simManualStep(); }
+    if (e.key === "r" || e.key === "R") simReset();
+  }
+});
+
+const tip = document.getElementById("tip");
+document.addEventListener("mouseover", e => {
+  const g = e.target.closest && e.target.closest(".gl");
+  if (!g) return;
+  const term = g.dataset.term, def = GLOSS[term];
+  if (!def) return;
+  tip.innerHTML = `<b>${term}</b>${esc(def)}`; tip.classList.add("on");
+});
+document.addEventListener("mouseout", e => { if (e.target.closest && e.target.closest(".gl")) tip.classList.remove("on"); });
+document.addEventListener("mousemove", e => {
+  if (!tip.classList.contains("on")) return;
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = e.clientX + 14, y = e.clientY + 16;
+  if (x + w > innerWidth - 8) x = e.clientX - w - 14;
+  if (y + h > innerHeight - 8) y = e.clientY - h - 16;
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+});
+
+document.getElementById("sim-play").addEventListener("click", simToggle);
+document.getElementById("sim-step").addEventListener("click", simManualStep);
+document.getElementById("sim-reset").addEventListener("click", simReset);
+document.querySelectorAll(".speed button").forEach(b => b.addEventListener("click", () => {
+  simSpeed = +b.dataset.sp;
+  document.querySelectorAll(".speed button").forEach(x => x.classList.toggle("on", x === b));
+}));
+document.getElementById("fs").addEventListener("click", toggleFs);
+
+const initHash = (location.hash || "#loop-1").slice(1);
+setPresenter(new URLSearchParams(location.search).has("presenter"));
+buildMap(); buildPipe(); buildGuards(); buildGloss(); simReset();
+selectStep(0); selectSub(0);
+go(initHash);
+
+</script>
+</body>
+</html>
